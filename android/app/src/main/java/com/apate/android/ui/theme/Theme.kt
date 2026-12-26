@@ -36,7 +36,7 @@ object ApateColors {
 
     val TextPrimary = Color(0xFFF8FAFF)
     val TextSecondary = Color(0xFFB9C0D2)
-    val TextMuted = Color(0xFF77819A)
+    val TextMuted = Color(0xFF9BAAC9)
     val TextAccent = Color(0xFF7EABFF)
 
     val BorderSubtle = Color(0x337B98E7)
@@ -139,14 +139,14 @@ object ApateTypography {
 }
 
 private val CandidateDarkColors = darkColorScheme(
-    primary = ApateColors.Primary,
+    primary = Color(0xFF2864E8),
     onPrimary = ApateColors.TextPrimary,
     primaryContainer = ApateColors.DeepAction,
     onPrimaryContainer = ApateColors.TextPrimary,
     secondary = ApateColors.Bright,
     onSecondary = ApateColors.TextPrimary,
-    secondaryContainer = ApateColors.Control,
-    onSecondaryContainer = ApateColors.TextSecondary,
+    secondaryContainer = Color(0xFF204C9F),
+    onSecondaryContainer = ApateColors.TextPrimary,
     tertiary = ApateColors.TextAccent,
     onTertiary = ApateColors.Background,
     tertiaryContainer = ApateColors.Control,
@@ -157,7 +157,7 @@ private val CandidateDarkColors = darkColorScheme(
     onSurface = ApateColors.TextPrimary,
     surfaceVariant = ApateColors.Control,
     onSurfaceVariant = ApateColors.TextSecondary,
-    outline = ApateColors.BorderSubtle,
+    outline = Color(0xFF516895),
     outlineVariant = ApateColors.BorderSubtle,
     error = ApateColors.Error,
     onError = ApateColors.TextPrimary,

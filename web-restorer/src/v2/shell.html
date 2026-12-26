@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob: data:; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Apate · 离线取回 / Offline recovery</title>
+<style>
+:root{color-scheme:dark;--blue:#457aff;--line:#273657;--muted:#a2b2cc;font:16px/1.5 system-ui,-apple-system,sans-serif;color:#f3f6ff;background:#050b1b}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 66% -25%,#143f9b85,transparent 59%),linear-gradient(120deg,#07122e40,transparent)}
+main{margin:0 auto;max-width:790px;padding:32px 22px 70px}header,.row,#pages{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:22px}.logo{display:flex;gap:10px;align-items:center;font-size:23px;letter-spacing:-.6px;font-weight:740}
+.mark{width:30px;height:29px;background:linear-gradient(145deg,#93bcff,#165aff 50%);clip-path:polygon(50% 0,100% 100%,75% 100%,50% 47%,36% 76%,53% 76%,64% 100%,0 100%)}
+.badge{color:#a3c0ff;font:600 11px/1.5 ui-monospace,monospace;letter-spacing:1.4px}h1{font-size:clamp(31px,6vw,44px);line-height:1.2;letter-spacing:-1.4px;margin:14px 0}
+.intro{margin:48px 0 26px}p{color:var(--muted);margin:7px 0}form,section{background:#0d1931dd;border:1px solid var(--line);border-radius:22px;padding:24px;box-shadow:0 20px 64px #02051450}
+button,.action,input{font:inherit;min-height:45px;border-radius:12px;border:1px solid #385284;padding:9px 16px;max-width:100%;background:#15274b;color:inherit}button,.action{font-weight:600;cursor:pointer;text-decoration:none;text-align:center}button:hover,.action:hover{filter:brightness(1.2)}button:disabled{opacity:.48;cursor:default}
+.primary{background:#275ef1;border-color:#477bff;color:white}.link{background:none;border:0;color:#b3ccff;padding-inline:4px;font-size:14px}
+:focus-visible,.pick:focus-within{outline:3px solid #9fc5ff;outline-offset:3px}input:not([type=checkbox]){background:#071228;width:100%;margin:8px 0 16px}input[type=checkbox]{min-height:18px;width:18px;accent-color:#457aff;vertical-align:middle;margin:0 7px 2px 0}
+.pick{display:flex;align-items:center;justify-content:center;flex-direction:column;min-height:136px;background:#112657;border:1px dashed #628be5;border-radius:15px;margin-bottom:22px;cursor:pointer;overflow-wrap:anywhere;text-align:center;padding:12px}.pick input{position:absolute;width:1px!important;height:1px;min-height:1px;opacity:0}
+.pick span{font-size:29px;color:#92b5ff;line-height:1.3}small,footer{color:var(--muted);font-size:13px}.pick small{margin-top:6px}
+#list{margin:10px 0 16px;max-height:38vh;overflow:auto;border-block:1px solid var(--line)}
+#list label{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:13px 2px;border-bottom:1px solid #203153;font-size:14px;cursor:pointer}
+bdi{overflow-wrap:anywhere}#status{max-width:100%;font-size:15px;color:#a9c8ff}.error,#status.error{color:#ffb79c}
+footer{margin:26px 0;line-height:1.75}#controls{margin-top:13px}#download{display:block;margin-top:15px}#download[hidden],[hidden]{display:none!important}
+@media(max-width:520px){main{padding:20px 14px}form,section{padding:16px}.intro{margin-top:32px}.row button.primary{width:100%}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo"><i class="mark"></i>Apate</div><button class="link" id="legacy" data-en="Open Legacy V1 →">使用旧版 V1 还原器 →</button></header>
+<div class="intro"><div class="badge">SAFE V2 &nbsp; / &nbsp; OFFLINE &nbsp; · &nbsp; 0.1 CANDIDATE</div>
+<h1 data-en="Recover your files">取回私人文件</h1><p data-en="Works offline. This tool reads the file on this device only.">断网也能用。文件和解锁凭据只在当前设备上处理。</p></div>
+<form id="locked" autocomplete="off">
+<label class="pick"><input id="pick" type="file"><span aria-hidden="true">＋</span><b id="name" data-en="Choose an .apate copy">选择 .apate 副本</b><small data-en="Drop a file here or tap to browse">拖入文件，或点此从设备选择</small></label>
+<label for="secret" data-en="Passphrase or recovery key">口令或恢复密钥</label>
+<input type="password" id="secret" maxlength="4096" autocomplete="off" autocapitalize="off" spellcheck="false">
+<div class="row"><label><input id="key" type="checkbox"><span data-en="Use recovery key">使用恢复密钥</span></label><button class="primary" id="open" data-en="Unlock locally">本地解锁</button></div>
+</form>
+<section id="space" hidden>
+<div class="row"><strong id="count"></strong><button id="lock" class="link" data-en="Lock &amp; clear">锁定并清空</button></div>
+<label><small data-en="Search paths">搜索目录或文件</small><input id="query" type="search" autocomplete="off"></label>
+<div id="list"></div>
+<div id="pages" hidden><button id="prev">←</button><span id="page"></span><button id="next">→</button></div>
+<div class="row"><button id="select" data-en="Select all">全选</button><button id="verify" data-en="Verify all">完整验证</button><button class="primary" id="save" disabled data-en="Prepare selected ZIP">生成所选 ZIP</button></div>
+<p class="error" id="tooBig" hidden data-en="Choose fewer files or use the offline CLI.">请减少所选文件，或改用离线 CLI。</p>
+<a id="download" class="action primary" download="Apate-recovered.zip" hidden data-en="Download unencrypted ZIP">下载未加密的 ZIP</a>
+</section>
+<div class="row" id="controls"><span role="status" id="status"></span><button id="cancel" hidden data-en="Cancel &amp; lock">取消并锁定</button></div>
+<footer data-en="Keep the original copy. ZIP export is limited to 128 MiB including paths. For larger files, use the offline CLI. Folders selected for sync may be uploaded by the storage provider. Switching away locks this page. Reopen this HTML to return from V1.">请保留原始副本。ZIP 导出上限为 128 MiB，包含目录信息。更大文件请用离线 CLI。保存到同步目录后，存储服务可能会上传文件。切到后台会自动锁定。从 V1 返回请重新打开本文件。</footer>
+</main>
+<script type="application/octet-stream" id="v1">__LEGACY__</script>
+<script type="application/octet-stream" id="wasm">__WASM__</script>
+<script type="text/plain" id="worker">__WORKER__</script>
+<script>__APP__</script>
+</body></html>

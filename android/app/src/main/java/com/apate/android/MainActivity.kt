@@ -1,6 +1,12 @@
 package com.apate.android
 
 import android.content.Intent
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.activity.compose.BackHandler
+import com.apate.android.ui.VeluneHome
+import com.apate.android.ui.canEnterVault
+import com.apate.android.vault.VaultActivity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -84,10 +90,26 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                if (showBranding) {
+                var legacy by rememberSaveable { mutableStateOf(false) }
+                val openVault: (Int) -> Unit = { mode ->
+                    if (viewModel.state.value.canEnterVault()) {
+                        startActivity(Intent(this@MainActivity, VaultActivity::class.java).putExtra(VaultActivity.MODE, mode))
+                    }
+                }
+                BackHandler(legacy && state.canEnterVault()) { legacy = false }
+                if (showBranding || (!legacy && state.recoveryState is com.apate.android.ui.RecoveryState.Checking)) {
                     ApateSplashScreen { showBranding = false }
-                } else {
-                    ApateScreen(
+                } else AnimatedContent(
+                    targetState = legacy || !state.canEnterVault(),
+                    label = "home-legacy",
+                    transitionSpec = {
+                        val direction = if (targetState) 1 else -1
+                        (fadeIn(tween(220, 45)) + slideInHorizontally(tween(295)) { direction * it / 10 })
+                            .togetherWith(fadeOut(tween(155)) + slideOutHorizontally(tween(235)) { -direction * it / 16 })
+                    },
+                ) { showLegacy ->
+                    if (!showLegacy) VeluneHome(openVault) { legacy = true }
+                    else ApateScreen(
                         state = state,
                         onActionChanged = viewModel::setAction,
                         onChooseSource = viewModel::chooseSource,
@@ -100,6 +122,7 @@ class MainActivity : ComponentActivity() {
                         onRecover = viewModel::recover,
                         onChooseRecoverySource = viewModel::chooseRecoverySource,
                         onOpenFile = viewModel::openResult,
+                        onVault = { if (viewModel.state.value.canEnterVault()) legacy = false },
                     )
                 }
             }

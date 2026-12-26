@@ -1,0 +1,21 @@
+[package]
+name = "apate-jni"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.82"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+lf-lab = ["covers"]
+default = ["covers"]
+covers = ["dep:apate-mp4", "apate-mp4/covers"]
+
+[dependencies]
+apate-mp4 = { path = "../apate-mp4", optional = true }
+apate-core = { path = "../apate-core" }
+jni = { version = "0.21.1", default-features = false }
+zeroize = "1.9.2"
+libc = "0.2"

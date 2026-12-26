@@ -1,19 +1,20 @@
-# Apate Android 第一版
+# Velune for Android
 
-这是 Windows Apate Legacy V1 的 Android 单文件实现。唯一输出格式是与 Windows Apate v1.4.1/v1.4.2 兼容的 Legacy V1；不包含 Safe V2、加密、密码、Rust/JNI/NDK、全盘存储权限或网络权限。
+[版本说明](../RELEASE-NOTES.zh-CN.md) · [文件与封面](VAULT.md) · [开源声明](NOTICE.md)
 
-## 本地构建
+Velune 1.0 的应用标识为 `io.github.cerberus0x.velune`，可与 Apate 并存。首次使用时，请在 Velune 中重新选择文件和保存位置。Android 8.0 及以上，64 位 ARM。七种封面随应用提供。
 
-需要 JDK 17 和 Android SDK Platform 36。将 `JAVA_HOME` 指向 JDK 17，并设置 `ANDROID_HOME` 或 `ANDROID_SDK_ROOT`。首次运行 Gradle Wrapper 会下载 Gradle 和项目依赖。
+## 构建
 
-```bash
-cd android
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+需要 JDK 17、Android SDK 36、NDK 27.3.13750724 和 Rust 的 aarch64-linux-android 目标。版本和应用标识见 [release.properties](../release.properties)。在 android 目录运行以下命令。
+
+```sh
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
-Debug APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。上述命令会编译设备测试 APK，执行设备测试需使用模拟器。
+开发包标识以 .debug 结尾。正式包使用常规功能配置，禁止开启实验开关。标准文件使用 .velune。已有的 .apate 加密文件直接从「打开文件」进入。只有 Apate 1.0 的无密码伪装文件才用「旧版 Apate 文件」还原。
 
-## 正式发布签名
+## 发布签名
 
 正式 Release 构建只从进程环境读取签名信息，仓库不保存 keystore、密码或属性文件。构建前设置：
 
@@ -34,13 +35,13 @@ Debug APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。上述命令会�
 
 ## Windows 黑盒兼容状态
 
-本版本可表述为“兼容 Windows Apate v1.4.x（已用官方 v1.4.2 验证）”。已验证范围包括：
+以下记录仅适用于旧版文件入口，已验证范围包括：
 
 - 10 个固定合成 case 的 Windows v1.4.2 → Android Reveal，以及 Android 生成结果与 Windows official output 的逐字节比对；JPG/EXE nested 链按层还原通过。
 - 8 个由 Android Debug 应用经 API 36 模拟器和系统 SAF 实际生成的输出，均经官方 Windows Apate v1.4.2 Reveal 还原到预期 original；`08-nested-layer2` 的两次 Reveal 均逐字节匹配。
 - 外部提供的真实视频伪装样本已在 Android 端还原，并与预期大小和 SHA-256 一致。
 
-运行本地构建一节中的单元测试，可用仓库内的[固定测试样例及哈希清单](app/src/test/resources/golden/windows-v1.4.2/manifest.json)重复执行 Windows v1.4.2 的逐字节兼容检查。兼容结论限于已测试的版本、case 和运行路径。
+运行 `./gradlew :app:testDebugUnitTest`，可用仓库内的[固定测试样例及哈希清单](app/src/test/resources/golden/windows-v1.4.2/manifest.json)重复执行 Windows v1.4.2 的逐字节兼容检查。兼容结论限于已测试的版本、case 和运行路径。
 
 ## 私有恢复 journal 升级边界
 

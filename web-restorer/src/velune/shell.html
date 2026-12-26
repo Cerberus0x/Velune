@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob: data:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+<link rel="icon" href="data:image/png;base64,__ICON__">
+<title>Velune</title>
+<style>@font-face{font-family:Outfit;font-weight:700;src:url(data:font/ttf;base64,__FONT__)}__CSS__</style>
+</head>
+<body>
+<svg id="svgNamespace" aria-hidden="true" style="display:none"></svg>
+<header><button id="brand">Velune</button><span id="edition"></span><button id="lang"></button></header>
+<main>
+<section id="start">
+<div id="tabs"><button id="create"></button><button id="open"></button></div>
+<div id="drop">
+<img id="art" alt="">
+<h1 id="heading"></h1><p id="hint"></p>
+<div class="row"><button class="primary" id="pick"></button><button class="outline" id="folder"></button></div>
+<input hidden type="file" id="files" multiple>
+<input hidden type="file" id="dirs" webkitdirectory multiple>
+</div>
+<div id="chosen" hidden>
+<div class="bar"><h2 id="count"></h2><button id="remove"></button></div>
+<ul id="items"></ul>
+<form id="credentials" autocomplete="off">
+<label id="passLabel" for="secret"></label>
+<input id="secret" type="password" autocomplete="new-password" required>
+<label id="confirmLabel" for="confirm"></label>
+<input type="password" id="confirm" autocomplete="new-password">
+<label class="check"><input type="checkbox" id="key"><span id="keyLabel"></span></label>
+<p id="warning"></p>
+<button id="submit" class="primary"></button>
+</form>
+</div>
+<div id="options"><button id="trip"></button><button id="legacy"></button></div>
+</section>
+<section id="journey" hidden>
+<h1 id="tourTitle"></h1><p id="tourHint"></p>
+<div id="choices"></div>
+<div id="scene" draggable="true"><img id="sunset" draggable="false" alt=""><video id="movie" muted playsinline loop controls hidden></video><img id="paper" hidden alt="Moonrise PDF"><span id="sampleName"></span></div>
+<button class="primary" id="discover"></button>
+<div class="row"><button id="getTrip"></button><button id="exitTrip"></button></div>
+</section>
+<section id="result" hidden>
+<div class="bar"><h1 id="done"></h1><button id="keyJump" hidden></button><button id="finish"></button></div>
+<section id="appearance" aria-labelledby="appearanceLabel">
+<h2 id="appearanceLabel"></h2>
+<div class="coverGrid">
+<div id="coverPreview"></div>
+<div class="coverTools">
+<p id="coverName" dir="auto" aria-live="polite"></p>
+<div id="formats"></div>
+<button id="custom" class="outline"></button><input type="file" id="cover" hidden accept=".jpg,.jpeg,.jfif,.jpe,.png,.gif,.mp4,.mov,.mkv,.pdf">
+</div></div>
+<p id="publicNote"></p>
+<button id="still" class="outline" hidden></button>
+<button id="wrap" class="primary"></button>
+<a id="wrapped" class="primary" hidden></a>
+<p id="send"></p>
+</section>
+<div id="recovery" hidden><p id="keyNote"></p><output id="keyText"></output><button id="copyKey"></button></div>
+<div class="standard"><a id="archive" download="Velune.velune"></a>
+<p id="backupHint"></p></div>
+</section>
+<section id="old" hidden><h1 id="oldTitle"></h1><p id="oldNote"></p>
+<button id="oldChoose" class="primary"></button><input id="oldInput" type="file" hidden>
+<div id="oldDetails" hidden><bdi id="oldName"></bdi><p id="oldWarning"></p>
+<button id="oldRestore" class="outline"></button><a id="unmasked" class="primary" hidden></a></div>
+<button id="oldReader"></button>
+<details><summary id="oldCreate"></summary>
+<label id="oldSource" for="source"></label><input id="source" type="file">
+<label id="oldMask" for="mask"></label><input id="mask" type="file" accept=".jpg,.jpeg">
+<button id="disguise" class="outline"></button><a id="masked" class="primary" hidden></a></details>
+<button id="oldBack"></button></section>
+<section id="space" hidden><div id="album" hidden></div><div id="browser"></div><button id="practice" hidden></button></section>
+<div id="feedback"><p id="status" role="status" aria-live="polite"></p><button id="cancel" hidden></button><a class="primary" id="zip" hidden download="Velune.zip"></a></div>
+</main>
+<footer id="foot"></footer>
+<dialog id="preview"><div class="bar"><bdi id="caption"></bdi><button id="close">×</button></div><div id="media"></div></dialog>
+<script type="application/json" id="assets">__ASSETS__</script>
+<script type="text/plain" id="worker">__WORKER__</script>
+<script>__CODE__</script>
+<!-- Outfit font license
+__LICENSE__
+-->
+</body></html>

@@ -174,6 +174,27 @@ class OperationCoordinator(
         onProgress: (OperationProgress) -> Unit,
     ): OperationResult {
         val outputUri = request.outputUri ?: return failure(OperationErrorCode.OUTPUT_VERIFICATION_UNAVAILABLE, "未选择另存输出位置")
+        if (outputUri == request.source.uri) {
+            return failure(
+                OperationErrorCode.SAVE_AS_REQUIRED,
+                "另存位置不能与源文件相同，请重新选择不同的保存位置",
+                recoveryAvailable = false,
+                outputUri = null,
+            )
+        }
+        val customMaskUri = if (request.kind == OperationKind.DISGUISE) {
+            (request.mask as? MaskReference.Custom)?.document?.uri
+        } else {
+            null
+        }
+        if (customMaskUri != null && outputUri == customMaskUri) {
+            return failure(
+                OperationErrorCode.SAVE_AS_REQUIRED,
+                "另存位置不能与自定义面具文件相同，请重新选择不同的保存位置",
+                recoveryAvailable = false,
+                outputUri = null,
+            )
+        }
         val operationId = UUID.randomUUID().toString()
         val input = try {
             openSaveAsInput(request.source, "$operationId-source")
@@ -182,8 +203,8 @@ class OperationCoordinator(
         }
         try {
             return when (request.kind) {
-                OperationKind.DISGUISE -> executeSaveAsDisguise(request, input, outputUri, operationId, onProgress)
-                OperationKind.REVEAL -> executeSaveAsReveal(request, input, outputUri, onProgress)
+                OperationKind.DISGUISE -> executeSaveAsDisguise(request.mask, input, outputUri, operationId, onProgress)
+                OperationKind.REVEAL -> executeSaveAsReveal(input, outputUri, onProgress)
             }
         } finally {
             input.close()
@@ -191,15 +212,15 @@ class OperationCoordinator(
     }
 
     private fun executeSaveAsDisguise(
-        request: OperationRequest,
+        maskReference: MaskReference?,
         input: OpenedInput,
         outputUri: Uri,
         operationId: String,
         onProgress: (OperationProgress) -> Unit,
     ): OperationResult {
-        val maskReference = request.mask ?: return failure(OperationErrorCode.CUSTOM_MASK_REQUIRED, "请选择面具")
+        val resolvedMask = maskReference ?: return failure(OperationErrorCode.CUSTOM_MASK_REQUIRED, "请选择面具")
         try {
-            maskRepository.open(maskReference, "$operationId-mask").use { mask ->
+            maskRepository.open(resolvedMask, "$operationId-mask").use { mask ->
                 val written = writeOutput(outputUri) { output ->
                     codec.disguiseTo(
                         inputReader = input.reader,
@@ -220,15 +241,19 @@ class OperationCoordinator(
                         outputUri = outputUri,
                     )
                 }
-                return OperationResult.Success(outputUri, request.source.displayName, contentCommitted = true, renamePending = false)
             }
         } catch (error: Exception) {
             return cleanupFailedOutput(outputUri, error)
         }
+        return OperationResult.Success(
+            outputUri = outputUri,
+            outputDisplayName = queryOutputDisplayName(outputUri),
+            contentCommitted = true,
+            renamePending = false,
+        )
     }
 
     private fun executeSaveAsReveal(
-        request: OperationRequest,
         input: OpenedInput,
         outputUri: Uri,
         onProgress: (OperationProgress) -> Unit,
@@ -258,7 +283,18 @@ class OperationCoordinator(
                 outputUri = outputUri,
             )
         }
-        return OperationResult.Success(outputUri, request.source.displayName, contentCommitted = true, renamePending = false)
+        return OperationResult.Success(
+            outputUri = outputUri,
+            outputDisplayName = queryOutputDisplayName(outputUri),
+            contentCommitted = true,
+            renamePending = false,
+        )
+    }
+
+    private fun queryOutputDisplayName(outputUri: Uri): String? = try {
+        gateway.query(outputUri).displayName?.takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
     }
 
     private fun writeOutput(outputUri: Uri, write: (SequentialOutput) -> Unit): OutputWriteResult {

@@ -143,8 +143,8 @@ class ApateViewModel(
         _state.update { it.copy(operation = OperationUiState.Processing()) }
         viewModelScope.launch(Dispatchers.IO) {
             val result = recoveryCoordinator.execute(action, ::updateProgress)
-            publishResult(result)
             refreshRecovery()
+            publishResult(result, isRecovery = true)
         }
     }
 
@@ -157,8 +157,8 @@ class ApateViewModel(
         if (_state.value.recoveryState !is RecoveryState.Pending) return
         viewModelScope.launch(Dispatchers.IO) {
             val result = recoveryCoordinator.rebind(uri)
-            publishResult(result)
             refreshRecovery()
+            publishResult(result, isRecovery = true)
         }
     }
 
@@ -238,7 +238,7 @@ class ApateViewModel(
         _state.update { it.copy(operation = OperationUiState.Processing(progress)) }
     }
 
-    private fun publishResult(result: OperationResult) {
+    private fun publishResult(result: OperationResult, isRecovery: Boolean = false) {
         _state.update { current ->
             when (result) {
                 is OperationResult.Success -> current.copy(
@@ -247,6 +247,7 @@ class ApateViewModel(
                         result.outputDisplayName,
                         result.contentCommitted,
                         result.renamePending,
+                        isRecovery = isRecovery,
                     ),
                 )
                 is OperationResult.Failure -> current.copy(
@@ -284,27 +285,14 @@ class ApateViewModel(
         (state.action != ScreenAction.REVEAL ||
             ApateUiRules.canStartReveal(state.access, state.outputMode, state.revealPreflight))
 
-    private fun defaultOutputName(state: ApateUiState): String {
-        val name = state.source?.document?.displayName ?: "apate-output"
-        return if (state.action == ScreenAction.REVEAL) {
-            val dot = name.lastIndexOf('.')
-            if (dot > 0) name.substring(0, dot) else "$name.restored"
-        } else {
-            val extension = when (state.maskChoice) {
-                MaskChoice.ONE_KEY, MaskChoice.MP4 -> ".mp4"
-                MaskChoice.JPG -> ".jpg"
-                MaskChoice.MOV -> ".mov"
-                MaskChoice.EXE -> ".exe"
-                MaskChoice.CUSTOM -> customExtension(state.customMask?.document?.displayName) ?: ".disguised"
-            }
-            name + extension
-        }
-    }
-
-    private fun customExtension(name: String?): String? {
-        val dot = name?.lastIndexOf('.') ?: return null
-        return if (dot > 0 && dot < name.length) name.substring(dot) else null
-    }
+    private fun defaultOutputName(state: ApateUiState): String =
+        ApateUiRules.suggestedOutputName(
+            action = state.action,
+            sourceDisplayName = state.source?.document?.displayName,
+            maskChoice = state.maskChoice,
+            customMaskDisplayName = state.customMask?.document?.displayName,
+            outputMode = OutputMode.SAVE_AS,
+        ) ?: "Velune"
 
     private fun setError(
         code: com.apate.android.operation.OperationErrorCode,

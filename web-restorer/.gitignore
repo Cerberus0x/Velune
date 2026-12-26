@@ -1,0 +1,10 @@
+.DS_Store
+node_modules/
+coverage/
+.tmp/
+*.tmp
+*.log
+
+# Rebuilt locally. Never distribute synthetic or preview readers from Git.
+/dist/velune-local/
+/dist/2.0.0-lf-lab/

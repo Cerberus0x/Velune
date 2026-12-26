@@ -1,0 +1,20 @@
+allprojects {
+  afterEvaluate { p ->
+    if (p.name == 'app') {
+      p.tasks.register('c3Inventory') {
+        doLast {
+          def rows = []
+          ['debugRuntimeClasspath','releaseRuntimeClasspath'].each { name ->
+            def cfg=p.configurations.getByName(name)
+            def artifacts=cfg.resolvedConfiguration.resolvedArtifacts
+            artifacts.each { a ->
+              def m=a.moduleVersion.id
+              rows << [scope:name,group:m.group,name:m.name,version:m.version,file:a.file.name,sha256:java.security.MessageDigest.getInstance('SHA-256').digest(a.file.bytes).encodeHex().toString()]
+            }
+          }
+          new File(System.getenv('D'),'deps.json').text=groovy.json.JsonOutput.toJson(rows)
+        }
+      }
+    }
+  }
+}

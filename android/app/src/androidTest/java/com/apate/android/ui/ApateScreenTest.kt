@@ -8,6 +8,10 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -25,10 +29,36 @@ import com.apate.android.operation.OperationProgress
 import com.apate.android.operation.RecoveryAction
 import com.apate.android.operation.RecoverySummary
 import com.apate.android.core.BuiltInMask
+import com.apate.android.core.LegacyApateCodec
 import com.apate.android.core.LegacyConfidence
 import com.apate.android.core.LegacyInspection
+import com.apate.android.core.RandomAccessFileHandle
+import com.apate.android.core.RandomAccessReader
+import com.apate.android.core.SequentialOutput
+import com.apate.android.core.UnexpectedEof
+import com.apate.android.core.WriteFailure
+import com.apate.android.operation.JournalPhase
+import com.apate.android.operation.OperationCoordinator
+import com.apate.android.operation.OperationJournal
+import com.apate.android.operation.OperationJournalStore
+import com.apate.android.operation.OperationKind
+import com.apate.android.operation.RecoveryCoordinator
 import com.apate.android.storage.AccessCapability
+import com.apate.android.storage.DocumentGateway
 import com.apate.android.storage.DocumentInfo
+import com.apate.android.storage.MaskReference
+import com.apate.android.storage.MaskSource
+import com.apate.android.storage.OpenedMask
+import com.apate.android.storage.StagedFile
+import com.apate.android.storage.StagingInputStore
+import kotlinx.coroutines.sync.Mutex
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,7 +100,7 @@ class ApateScreenTest {
     @Test
     fun emptySelectedSaveAsCustomBusySuccessErrorAndRecoveryStatesAreVisible() {
         render(ApateUiState())
-        composeRule.onNodeWithText("尚未选择文件").assertIsDisplayed()
+        composeRule.onNodeWithText("还没选文件").assertIsDisplayed()
 
         render(
             ApateUiState(
@@ -80,7 +110,7 @@ class ApateScreenTest {
             ),
         )
         composeRule.onNodeWithText("source.bin").assertIsDisplayed()
-        composeRule.onNodeWithText("当前文件来源仅支持另存，可能需要完整复制：不支持随机访问").assertIsDisplayed()
+        composeRule.onNodeWithText("请另存一份，大文件需要一些时间").assertIsDisplayed()
 
         render(
             ApateUiState(
@@ -89,7 +119,7 @@ class ApateScreenTest {
                 access = AccessCapability.IN_PLACE_READY,
             ),
         )
-        composeRule.onNodeWithText("尚未选择面具文件").assertIsDisplayed()
+        composeRule.onNodeWithText("还没选封面").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("开始伪装").assertIsNotEnabled()
 
         render(
@@ -99,8 +129,9 @@ class ApateScreenTest {
                 operation = OperationUiState.Processing(OperationProgress("写入面具", 1, 4)),
             ),
         )
-        composeRule.onNodeWithText("正在处理").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("开始伪装").assertIsNotEnabled()
+        composeRule.onNodeWithText("正在添加封面").assertIsDisplayed()
+        composeRule.onNodeWithText("25%").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("开始伪装").assertDoesNotExist()
 
         render(
             ApateUiState(
@@ -115,10 +146,12 @@ class ApateScreenTest {
             ApateUiState(
                 source = selected(),
                 access = AccessCapability.IN_PLACE_READY,
-                operation = OperationUiState.Error(OperationError(OperationErrorCode.VERIFICATION_FAILURE, "文件写入校验失败"), false),
+                operation = OperationUiState.Error(OperationError(OperationErrorCode.VERIFICATION_FAILURE, "文件核对没通过，请保留原件再试"), false),
             ),
         )
-        composeRule.onNodeWithText("文件写入校验失败").performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("文件核对没通过，请保留原件再试") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNodeWithText("知道了").performClick()
+        composeRule.onNodeWithText("文件核对没通过，请保留原件再试").performScrollTo().assertIsDisplayed()
 
         render(
             ApateUiState(
@@ -134,8 +167,8 @@ class ApateScreenTest {
                 ),
             ),
         )
-        composeRule.onNodeWithText("检测到待恢复任务").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("回滚").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("上次的操作还没完成").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("撤销更改").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("开始伪装").assertIsNotEnabled()
     }
 
@@ -150,7 +183,7 @@ class ApateScreenTest {
                 ),
             ),
         )
-        composeRule.onNodeWithText("安全操作记录无法读取。为避免覆盖恢复信息，已禁止开始新任务。").assertIsDisplayed()
+        composeRule.onNodeWithText("请保留原件，重新打开 Velune 后再试").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("开始伪装").assertIsNotEnabled()
 
         render(
@@ -164,7 +197,7 @@ class ApateScreenTest {
                 recoveryState = RecoveryState.None,
             ),
         )
-        composeRule.onNodeWithText("当前来源需要在另存时完整读取并验证。源文件不会被修改。").assertIsDisplayed()
+        composeRule.onNodeWithText("另存时会检查整个文件，原件保持不变").assertIsDisplayed()
         composeRule.onNodeWithText("原地处理").assertIsEnabled()
         composeRule.onNodeWithContentDescription("开始还原").assertIsEnabled()
 
@@ -238,7 +271,7 @@ class ApateScreenTest {
             ),
         )
         composeRule.onNodeWithTag("apate_operation_result").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("内容已完成，文件名未修改，可稍后重试。").assertIsDisplayed()
+        composeRule.onNodeWithText("内容已保存，稍后可以再改名").assertIsDisplayed()
     }
 
     @Test
@@ -251,7 +284,7 @@ class ApateScreenTest {
                 recoveryState = RecoveryState.None,
             ),
         )
-        composeRule.onNodeWithText("当前文件来源仅可读取，将创建新的输出文件：Provider 只读").assertIsDisplayed()
+        composeRule.onNodeWithText("原件只读，请另存一份").assertIsDisplayed()
         composeRule.onNodeWithTag("apate_output_in_place").assertIsEnabled()
         composeRule.onNodeWithContentDescription("开始伪装").assertIsEnabled()
     }
@@ -281,7 +314,7 @@ class ApateScreenTest {
             ),
         )
 
-        composeRule.onNodeWithText("请确认这是Apate 文件；原地还原会改写所选文件。").assertIsDisplayed()
+        composeRule.onNodeWithText("请确认这是旧版文件，还原会改写原件").assertIsDisplayed()
         composeRule.onAllNodesWithText("Legacy V1", substring = true).assertCountEquals(0)
     }
 
@@ -294,7 +327,7 @@ class ApateScreenTest {
                 recoveryState = RecoveryState.None,
             ),
         )
-        composeRule.onNodeWithText("当前文件暂不可用，无法开始操作：Provider 已断开").assertIsDisplayed()
+        composeRule.onNodeWithText("请重新选择文件").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("开始伪装").assertIsNotEnabled()
     }
 
@@ -310,7 +343,7 @@ class ApateScreenTest {
                 recoveryState = RecoveryState.None,
             ),
         )
-        composeRule.onNodeWithText("正在检查文件结构。").assertIsDisplayed()
+        composeRule.onNodeWithText("正在检查文件").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("开始还原").assertIsNotEnabled()
 
         render(
@@ -323,7 +356,7 @@ class ApateScreenTest {
                 recoveryState = RecoveryState.None,
             ),
         )
-        composeRule.onNodeWithText("文件结构无效，不能执行还原。").assertIsDisplayed()
+        composeRule.onNodeWithText("没找到旧版内容，请换个文件").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("开始还原").assertIsNotEnabled()
 
         render(
@@ -338,7 +371,7 @@ class ApateScreenTest {
                 recoveryState = RecoveryState.None,
             ),
         )
-        composeRule.onNodeWithText("当前文件无法读取或验证，不能执行还原：读取超时").assertIsDisplayed()
+        composeRule.onNodeWithText("请先把完整的文件保存到手机上").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("开始还原").assertIsNotEnabled()
     }
 
@@ -358,7 +391,7 @@ class ApateScreenTest {
         )
         composeRule.onNodeWithContentDescription("开始还原").assertIsEnabled()
         composeRule.onNodeWithText("确认操作").assertIsDisplayed()
-        composeRule.onAllNodesWithText("当前来源需要在另存时完整读取并验证。源文件不会被修改。")
+        composeRule.onAllNodesWithText("另存时会检查整个文件，原件保持不变")
             .assertCountEquals(2)
     }
 
@@ -371,7 +404,7 @@ class ApateScreenTest {
                 recoveryState = RecoveryState.Checking,
             ),
         )
-        composeRule.onNodeWithText("正在检查安全操作记录…").assertIsDisplayed()
+        composeRule.onNodeWithText("正在检查上次的操作").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("开始伪装").assertIsNotEnabled()
 
         render(
@@ -390,7 +423,7 @@ class ApateScreenTest {
                 ),
             ),
         )
-        composeRule.onNodeWithText("原文件权限可能已丢失。请选择同一文件重新绑定；内容不会在匹配前写入。").assertIsDisplayed()
+        composeRule.onNodeWithText("请重新选择上次的原件，核对后再继续").assertIsDisplayed()
         composeRule.onNodeWithText("重新选择文件").assertIsDisplayed()
         composeRule.onNodeWithText("继续伪装").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("开始伪装").assertIsNotEnabled()
@@ -406,11 +439,11 @@ class ApateScreenTest {
                 operation = OperationUiState.Success(Uri.parse("content://test/out"), "out.jpg", true, true),
             ),
         )
-        composeRule.onNodeWithText("文件已成功伪装").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("文件已成功伪装").assertIsNotEnabled()
+        composeRule.onNodeWithText("已伪装").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("已伪装").assertIsNotEnabled()
         composeRule.onNodeWithTag("apate_operation_result").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("out.jpg").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("内容已完成，文件名未修改，可稍后重试。").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("内容已保存，稍后可以再改名").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("打开文件").performScrollTo().assertIsDisplayed()
 
         render(
@@ -422,8 +455,8 @@ class ApateScreenTest {
                 operation = OperationUiState.Success(Uri.parse("content://test/restored"), "restored.bin", true, false),
             ),
         )
-        composeRule.onNodeWithText("文件已成功还原").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("文件已成功还原").assertIsNotEnabled()
+        composeRule.onNodeWithText("已还原").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("已还原").assertIsNotEnabled()
     }
 
     @Test
@@ -434,14 +467,16 @@ class ApateScreenTest {
                 access = AccessCapability.IN_PLACE_READY,
                 recoveryState = RecoveryState.None,
                 operation = OperationUiState.Error(
-                    OperationError(OperationErrorCode.VERIFICATION_FAILURE, "输出校验失败"),
+                    OperationError(OperationErrorCode.VERIFICATION_FAILURE, "文件核对没通过，请保留原件再试"),
                     recoveryAvailable = false,
                     outputUri = Uri.parse("content://test/partial"),
                 ),
             ),
         )
-        composeRule.onNodeWithText("输出校验失败").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("请检查或删除未验证的输出文件后重试。").performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("文件核对没通过，请保留原件再试") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNodeWithText("知道了").performClick()
+        composeRule.onNodeWithText("文件核对没通过，请保留原件再试").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("请检查刚保存的文件，确认完整后再使用").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("重试伪装").performScrollTo().assertIsEnabled()
     }
 
@@ -473,6 +508,502 @@ class ApateScreenTest {
             }
         }
         composeRule.onNodeWithTag("apate_primary_action").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun sameSourceErrorOmitsDeleteOutputSuggestionAndAllowsRetry() {
+        render(
+            ApateUiState(
+                source = selected(),
+                access = AccessCapability.SAVE_AS_ONLY("需要另存"),
+                outputMode = com.apate.android.operation.OutputMode.SAVE_AS,
+                recoveryState = RecoveryState.None,
+                operation = OperationUiState.Error(
+                    OperationError(OperationErrorCode.SAVE_AS_REQUIRED, "请另选保存位置，避开原件和封面"),
+                    recoveryAvailable = false,
+                    outputUri = null,
+                ),
+            ),
+        )
+        composeRule.onNode(hasText("请另选保存位置，避开原件和封面") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNodeWithText("知道了").performClick()
+        composeRule.onNodeWithText("请另选保存位置，避开原件和封面").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("请检查刚保存的文件，确认完整后再使用").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("重试伪装").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun saveAsSuccessShowsActualRenamedNameAndUnavailableFallbackWithoutSourceName() {
+        val origin = SelectedDocument(DocumentInfo(Uri.parse("content://test/orig"), "orig.bin", 10, "内容提供方"))
+        render(
+            ApateUiState(
+                source = origin,
+                access = AccessCapability.SAVE_AS_ONLY("需要另存"),
+                outputMode = com.apate.android.operation.OutputMode.SAVE_AS,
+                recoveryState = RecoveryState.None,
+                operation = OperationUiState.Success(
+                    outputUri = Uri.parse("content://test/out-renamed"),
+                    outputDisplayName = "renamed (1).mp4",
+                    contentCommitted = true,
+                    renamePending = false,
+                ),
+            ),
+        )
+        composeRule.onNodeWithTag("apate_operation_result").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("renamed (1).mp4").performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("orig.bin") and hasAnyAncestor(hasTestTag("apate_operation_result"))).assertDoesNotExist()
+
+        render(
+            ApateUiState(
+                source = origin,
+                access = AccessCapability.SAVE_AS_ONLY("需要另存"),
+                outputMode = com.apate.android.operation.OutputMode.SAVE_AS,
+                recoveryState = RecoveryState.None,
+                operation = OperationUiState.Success(
+                    outputUri = Uri.parse("content://test/out-null-name"),
+                    outputDisplayName = null,
+                    contentCommitted = true,
+                    renamePending = false,
+                ),
+            ),
+        )
+        composeRule.onNodeWithText("文件已保存，请到保存位置查看").performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("orig.bin") and hasAnyAncestor(hasTestTag("apate_operation_result"))).assertDoesNotExist()
+    }
+
+    @Test
+    fun preOperationNoticesCoverOutputNameExposureV1PrivacyAndCloudSync() {
+        render(
+            ApateUiState(
+                action = ScreenAction.DISGUISE,
+                source = selected(),
+                maskChoice = MaskChoice.ONE_KEY,
+                access = AccessCapability.SAVE_AS_ONLY("需要另存"),
+                outputMode = com.apate.android.operation.OutputMode.SAVE_AS,
+                recoveryState = RecoveryState.None,
+            ),
+        )
+        composeRule.onNodeWithTag("apate_privacy_notice").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("建议保存为 source.bin.mp4，另存时请避开原件")
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("文件名里还有原名，想隐藏它可以在另存时改名")
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("旧版文件没有加密，任何人都能还原")
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("文件在本机处理。网盘可能自动同步原件和还原后的内容")
+            .performScrollTo().assertIsDisplayed()
+
+        render(
+            ApateUiState(
+                action = ScreenAction.DISGUISE,
+                source = selected(),
+                maskChoice = MaskChoice.JPG,
+                access = AccessCapability.IN_PLACE_READY,
+                outputMode = com.apate.android.operation.OutputMode.IN_PLACE,
+                recoveryState = RecoveryState.None,
+            ),
+        )
+        composeRule.onNodeWithText("将改写原件，并尝试改名为 source.bin.jpg")
+            .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun structureOnlyRevealNoticeAndConfirmationWarnOfMisidentification() {
+        val inspection = LegacyInspection(
+            disguisedLength = 12,
+            maskLength = 4,
+            originalLength = 4,
+            savedHeadLength = 4,
+            tailStart = 4,
+            confidence = LegacyConfidence.STRUCTURE_ONLY,
+            recognizedMask = null,
+        )
+        render(
+            ApateUiState(
+                action = ScreenAction.REVEAL,
+                source = selected(),
+                access = AccessCapability.IN_PLACE_READY,
+                outputMode = com.apate.android.operation.OutputMode.SAVE_AS,
+                revealPreflight = RevealPreflight.Valid(inspection),
+                confirmationRequired = true,
+                showConfirmation = true,
+                recoveryState = RecoveryState.None,
+            ),
+        )
+        composeRule.onNodeWithText("普通文件也可能被识别为旧版文件，请确认来源并另存一份")
+            .assertExists()
+        composeRule.onNodeWithText("这也可能是普通文件。请确认来源，另存时避开原件")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun customMaskSameUriErrorOmitsDeleteSuggestionAndAllowsRetry() {
+        render(
+            ApateUiState(
+                action = ScreenAction.DISGUISE,
+                source = selected(),
+                maskChoice = MaskChoice.CUSTOM,
+                customMask = SelectedDocument(DocumentInfo(Uri.parse("content://test/mask"), "mask.bin", 4, "内容提供方")),
+                access = AccessCapability.SAVE_AS_ONLY("需要另存"),
+                outputMode = com.apate.android.operation.OutputMode.SAVE_AS,
+                recoveryState = RecoveryState.None,
+                operation = OperationUiState.Error(
+                    OperationError(OperationErrorCode.SAVE_AS_REQUIRED, "请另选保存位置，避开原件和封面"),
+                    recoveryAvailable = false,
+                    outputUri = null,
+                ),
+            ),
+        )
+        composeRule.onNode(hasText("请另选保存位置，避开原件和封面") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNodeWithText("知道了").performClick()
+        composeRule.onNodeWithText("请另选保存位置，避开原件和封面").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("请检查刚保存的文件，确认完整后再使用").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("重试伪装").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun pendingRebindAndPreparedRecoveryNeverClaimFileSavedOrCompleted() {
+        val pendingSummary = RecoverySummary(
+            operationIdPrefix = "rebind01",
+            kind = com.apate.android.operation.OperationKind.REVEAL,
+            phase = com.apate.android.operation.JournalPhase.TRUNCATING,
+            canContinue = false,
+            defaultAction = RecoveryAction.RETRY,
+        )
+        render(
+            ApateUiState(
+                action = ScreenAction.REVEAL,
+                source = selected(),
+                access = AccessCapability.IN_PLACE_READY,
+                recoveryState = RecoveryState.Pending(pendingSummary),
+                operation = OperationUiState.Success(
+                    outputUri = Uri.parse("content://test/rebound"),
+                    outputDisplayName = null,
+                    contentCommitted = false,
+                    renamePending = false,
+                ),
+            ),
+        )
+        composeRule.onNodeWithText("已找到上次的记录，请继续恢复").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("已找到原件，请继续恢复，还没写入新文件").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("文件已保存，请到保存位置查看").assertDoesNotExist()
+        composeRule.onNodeWithText("已还原").assertDoesNotExist()
+        composeRule.onNodeWithText("已伪装").assertDoesNotExist()
+        composeRule.onNodeWithText("打开文件").assertDoesNotExist()
+        composeRule.onNodeWithText("继续恢复").performScrollTo().assertIsEnabled().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("请先完成恢复").assertIsNotEnabled()
+
+        render(
+            ApateUiState(
+                action = ScreenAction.DISGUISE,
+                source = selected(),
+                access = AccessCapability.IN_PLACE_READY,
+                recoveryState = RecoveryState.None,
+                operation = OperationUiState.Success(
+                    outputUri = Uri.parse("content://test/prepared"),
+                    outputDisplayName = null,
+                    contentCommitted = false,
+                    renamePending = false,
+                ),
+            ),
+        )
+        composeRule.onNodeWithText("恢复操作完成").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("上次的操作已撤销，没有写入新文件").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("文件已保存，请到保存位置查看").assertDoesNotExist()
+        composeRule.onNodeWithText("已伪装").assertDoesNotExist()
+    }
+
+    @Test
+    fun deferredRevealWarnsBeforeAndInsideConfirmationAndCancelDoesNotStart() {
+        var started = false
+        var dismissed = false
+        val localState = mutableStateOf(
+            ApateUiState(
+                action = ScreenAction.REVEAL,
+                source = selected(),
+                access = AccessCapability.SAVE_AS_ONLY("临时读取授权"),
+                outputMode = com.apate.android.operation.OutputMode.SAVE_AS,
+                revealPreflight = RevealPreflight.Deferred,
+                confirmationRequired = true,
+                showConfirmation = true,
+                recoveryState = RecoveryState.None,
+            ),
+        )
+        composeRule.setContent {
+            com.apate.android.ui.theme.ApateTheme {
+                ApateScreen(
+                    state = localState.value,
+                    onActionChanged = {},
+                    onChooseSource = {},
+                    onChooseCustomMask = {},
+                    onMaskChoiceChanged = {},
+                    onOutputModeChanged = {},
+                    onStart = { started = true },
+                    onConfirm = { started = true },
+                    onDismissConfirmation = {
+                        dismissed = true
+                        localState.value = localState.value.copy(showConfirmation = false)
+                    },
+                    onRecover = {},
+                    onChooseRecoverySource = {},
+                    onOpenFile = {},
+                )
+            }
+        }
+        val warning = "另存时才能检查文件。普通文件也可能被误认，请先确认来源"
+        composeRule.onAllNodesWithText(warning, substring = true).assertCountEquals(2)
+        composeRule.onNodeWithText("取消").performClick()
+        org.junit.Assert.assertTrue(dismissed)
+        org.junit.Assert.assertFalse(started)
+        composeRule.onNodeWithText(warning).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun saveAsOnlyAndReadOnlyWithInPlacePreferenceNeverClaimInPlaceOverwrite() {
+        listOf(
+            AccessCapability.SAVE_AS_ONLY("仅支持另存"),
+            AccessCapability.READ_ONLY("Provider 只读"),
+        ).forEach { cap ->
+            render(
+                ApateUiState(
+                    action = ScreenAction.DISGUISE,
+                    source = selected(),
+                    access = cap,
+                    outputMode = com.apate.android.operation.OutputMode.IN_PLACE,
+                    recoveryState = RecoveryState.None,
+                ),
+            )
+            composeRule.onNodeWithText("请选「另存为」，原件会保留")
+                .performScrollTo().assertIsDisplayed()
+            composeRule.onAllNodesWithText("将改写原件", substring = true).assertCountEquals(0)
+            composeRule.onNodeWithContentDescription("开始伪装").assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun coldStartRevealTruncatingRecoveryShowsNeutralCompletionNotDisguiseSuccess() {
+        val original = byteArrayOf(0x11, 0x23, 0x47)
+        val disguised = byteArrayOf(
+            0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xe1.toByte(),
+            0x47, 0x23, 0x11, 4, 0, 0, 0,
+        )
+        val codec = LegacyApateCodec()
+        val inspection = codec.inspect(RecoveryMemoryHandle(disguised.copyOf()))
+        val journal = InMemoryJournal(
+            OperationJournal(
+                operationId = "r06-truncating",
+                kind = OperationKind.REVEAL,
+                phase = JournalPhase.TRUNCATING,
+                uri = "content://test/r06-lost",
+                originalLength = inspection.originalLength,
+                disguisedLength = inspection.disguisedLength,
+                maskLength = inspection.maskLength,
+                savedHeadLength = inspection.savedHeadLength,
+                tailStart = inspection.tailStart,
+                originalDisplayName = "source.bin.jpg",
+                targetDisplayName = null,
+                maskKind = "JPG",
+                customMaskUri = null,
+                maskSha256 = codec.sha256Range(RecoveryMemoryHandle(disguised.copyOf()), 0, inspection.maskLength.toLong()),
+                savedHeadSha256 = codec.sha256RestoredHead(RecoveryMemoryHandle(disguised.copyOf()), inspection),
+                updatedAtEpochMillis = 1,
+            ),
+        )
+        val handle = RecoveryMemoryHandle(original.copyOf())
+        val gateway = RecoveryFakeGateway(handle)
+        val vm = createRecoveryViewModel(gateway, journal)
+
+        waitUntil { vm.state.value.recoveryState is RecoveryState.Pending }
+        assertEquals(ScreenAction.DISGUISE, vm.state.value.action)
+
+        vm.onRecoverySourcePicked(Uri.parse("content://test/r06-rebound"))
+        waitUntil { vm.state.value.operation is OperationUiState.Success }
+        val afterRebind = vm.state.value
+        assertTrue(afterRebind.recoveryState is RecoveryState.Pending)
+        val rebindOp = afterRebind.operation as OperationUiState.Success
+        assertTrue(rebindOp.isRecovery)
+        assertFalse(rebindOp.contentCommitted)
+
+        render(afterRebind)
+        composeRule.onNodeWithContentDescription("请先完成恢复").assertIsNotEnabled()
+        composeRule.onNodeWithText("已找到原件，请继续恢复，还没写入新文件").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("已伪装", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("文件已保存，请到保存位置查看").assertCountEquals(0)
+
+        vm.recover(RecoveryAction.RETRY)
+        waitUntil {
+            val s = vm.state.value
+            s.recoveryState is RecoveryState.None &&
+                (s.operation as? OperationUiState.Success)?.contentCommitted == true
+        }
+        val finalState = vm.state.value
+        val finalOp = finalState.operation as OperationUiState.Success
+        assertTrue(finalOp.isRecovery)
+        assertTrue(finalOp.contentCommitted)
+        assertArrayEquals(original, handle.snapshot())
+
+        render(finalState)
+        composeRule.onNodeWithTag("apate_primary_action").performScrollTo()
+            .assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("文件恢复处理完成")))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "恢复已完成"))
+        composeRule.onNodeWithTag("apate_operation_result").performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("文件恢复处理完成")))
+        composeRule.onAllNodesWithText("文件恢复处理完成").assertCountEquals(2)
+        composeRule.onAllNodesWithText("已伪装", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("已还原", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun headerWritingRecoveryRollbackNeverClaimsDisguiseSuccess() {
+        val original = byteArrayOf(0x11, 0x23, 0x47)
+        val disguised = byteArrayOf(
+            0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xe1.toByte(),
+            0x47, 0x23, 0x11, 4, 0, 0, 0,
+        )
+        val codec = LegacyApateCodec()
+        val inspection = codec.inspect(RecoveryMemoryHandle(disguised.copyOf()))
+        val journal = InMemoryJournal(
+            OperationJournal(
+                operationId = "r06-header-writing",
+                kind = OperationKind.DISGUISE,
+                phase = JournalPhase.HEADER_WRITING,
+                uri = "content://test/r06-header",
+                originalLength = inspection.originalLength,
+                disguisedLength = inspection.disguisedLength,
+                maskLength = inspection.maskLength,
+                savedHeadLength = inspection.savedHeadLength,
+                tailStart = inspection.tailStart,
+                originalDisplayName = "source.bin",
+                targetDisplayName = "source.bin.jpg",
+                maskKind = "JPG",
+                customMaskUri = null,
+                maskSha256 = codec.sha256Range(RecoveryMemoryHandle(disguised.copyOf()), 0, inspection.maskLength.toLong()),
+                savedHeadSha256 = codec.sha256RestoredHead(RecoveryMemoryHandle(disguised.copyOf()), inspection),
+                updatedAtEpochMillis = 1,
+            ),
+        )
+        val handle = RecoveryMemoryHandle(disguised.copyOf())
+        val vm = createRecoveryViewModel(RecoveryFakeGateway(handle), journal)
+
+        waitUntil { vm.state.value.recoveryState is RecoveryState.Pending }
+        vm.recover(RecoveryAction.ROLLBACK)
+        waitUntil {
+            val s = vm.state.value
+            s.recoveryState is RecoveryState.None &&
+                (s.operation as? OperationUiState.Success)?.contentCommitted == true
+        }
+        val finalState = vm.state.value
+        assertTrue((finalState.operation as OperationUiState.Success).isRecovery)
+        assertArrayEquals(original, handle.snapshot())
+
+        render(finalState)
+        composeRule.onAllNodesWithText("文件恢复处理完成").assertCountEquals(2)
+        composeRule.onAllNodesWithText("已伪装", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("已还原", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun recoveryUnavailableUncommittedResultUsesConsistentIncompleteSemantics() {
+        render(
+            ApateUiState(
+                action = ScreenAction.DISGUISE,
+                source = selected(),
+                access = AccessCapability.IN_PLACE_READY,
+                recoveryState = RecoveryState.Unavailable(
+                    OperationError(OperationErrorCode.JOURNAL_UNAVAILABLE, "安全操作记录无法读取"),
+                ),
+                operation = OperationUiState.Success(
+                    outputUri = Uri.parse("content://test/uncommitted"),
+                    outputDisplayName = null,
+                    contentCommitted = false,
+                    renamePending = false,
+                    isRecovery = true,
+                ),
+            ),
+        )
+        composeRule.onNodeWithText("请先查看恢复提示").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("恢复状态尚未完成").assertIsDisplayed()
+        composeRule.onNodeWithText("还没写入新文件，请先查看上方提示").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("请先完成恢复").assertIsNotEnabled()
+        composeRule.onNodeWithText("打开文件").assertDoesNotExist()
+        composeRule.onAllNodesWithText("已伪装", substring = true).assertCountEquals(0)
+    }
+
+    private fun waitUntil(timeoutMillis: Long = 5_000, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            if (predicate()) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("Timed out waiting for ViewModel state")
+    }
+
+    private fun createRecoveryViewModel(gateway: DocumentGateway, journal: OperationJournalStore): ApateViewModel {
+        val mutex = Mutex()
+        val noMask = object : MaskSource {
+            override fun open(reference: MaskReference, operationId: String): OpenedMask =
+                throw AssertionError("mask not used in R06 recovery")
+        }
+        val noStaging = object : StagingInputStore {
+            override fun materialize(operationId: String, uri: Uri, expectedSize: Long?): StagedFile =
+                throw AssertionError("staging not used")
+            override fun openReader(stagedFile: StagedFile): RandomAccessReader =
+                throw AssertionError("staging not used")
+            override fun cleanup(operationId: String): Boolean = true
+        }
+        val coordinator = OperationCoordinator(gateway, noMask, noStaging, journal, operationMutex = mutex)
+        val recovery = RecoveryCoordinator(gateway, noMask, journal, mutex)
+        return ApateViewModel(gateway, coordinator, recovery)
+    }
+
+    private class InMemoryJournal(var current: OperationJournal?) : OperationJournalStore {
+        override fun write(journal: OperationJournal) {
+            current = journal
+        }
+        override fun read(): OperationJournal? = current
+        override fun delete() {
+            current = null
+        }
+    }
+
+    private class RecoveryFakeGateway(private val handle: RecoveryMemoryHandle) : DocumentGateway {
+        override fun captureDocument(uri: Uri): DocumentInfo = DocumentInfo(uri, null, handle.size, "test")
+        override fun query(uri: Uri): DocumentInfo = DocumentInfo(uri, null, handle.size, "test")
+        override fun probeInPlace(uri: Uri): AccessCapability = AccessCapability.IN_PLACE_READY
+        override fun openReader(uri: Uri): RandomAccessReader = handle
+        override fun openReadWrite(uri: Uri): RandomAccessFileHandle = handle
+        override fun openOutput(uri: Uri): SequentialOutput = throw AssertionError("not used")
+        override fun rename(uri: Uri, displayName: String): Uri = Uri.parse("content://test/$displayName")
+        override fun delete(uri: Uri): Boolean = false
+    }
+
+    private class RecoveryMemoryHandle(initial: ByteArray) : RandomAccessFileHandle {
+        private var bytes = initial.copyOf()
+        private var length = initial.size
+        fun snapshot(): ByteArray = bytes.copyOf(length)
+        override val size: Long get() = length.toLong()
+        override fun readFullyAt(offset: Long, target: ByteArray, targetOffset: Int, length: Int) {
+            if (offset < 0 || targetOffset < 0 || length < 0 || offset > this.length - length || targetOffset > target.size - length) {
+                throw UnexpectedEof(offset, length)
+            }
+            System.arraycopy(bytes, offset.toInt(), target, targetOffset, length)
+        }
+        override fun writeFullyAt(offset: Long, source: ByteArray, sourceOffset: Int, length: Int) {
+            if (offset < 0 || sourceOffset < 0 || length < 0 || sourceOffset > source.size - length) {
+                throw WriteFailure("invalid write")
+            }
+            val end = (offset + length).toInt()
+            if (end > bytes.size) bytes = bytes.copyOf(end)
+            System.arraycopy(source, sourceOffset, bytes, offset.toInt(), length)
+            if (end > this.length) this.length = end
+        }
+        override fun truncate(newSize: Long) {
+            length = newSize.toInt()
+        }
+        override fun sync() = Unit
+        override fun close() = Unit
     }
 
     private fun render(state: ApateUiState) {

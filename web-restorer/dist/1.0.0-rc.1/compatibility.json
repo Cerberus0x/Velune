@@ -1,0 +1,83 @@
+{
+  "toolId": "apate-v1-restorer",
+  "version": "1.0.0-rc.1",
+  "format": "Legacy V1",
+  "artifact": "apate-v1-restorer-offline-1.0.0-rc.1.html",
+  "artifactSha256": "b5be2a722eff23c04d7d733e28dd294a148294d1ac3d8a4fc990495bdb117754",
+  "artifactSizeBytes": 295832,
+  "evidenceSource": "none (default NOT_RUN — pass --evidence <path> bound to exact version/htmlBytes/htmlSha256)",
+  "rows": [
+    {
+      "browser": "Google Chrome (Headless CDP, fresh profile)",
+      "os": "macOS (arm64)",
+      "runMode": "file:// offline cold start (inline Blob Worker)",
+      "saveMode": "blob-download-bounded",
+      "maxTestedBytes": null,
+      "status": "NOT_RUN",
+      "notes": "No verified evidence bound to this exact HTML SHA-256 yet."
+    },
+    {
+      "browser": "Microsoft Edge (Headless CDP, fresh profile)",
+      "os": "macOS (arm64)",
+      "runMode": "file:// offline cold start (inline Blob Worker)",
+      "saveMode": "blob-download-bounded",
+      "maxTestedBytes": null,
+      "status": "NOT_RUN",
+      "notes": "No verified evidence bound to this exact HTML SHA-256 yet."
+    },
+    {
+      "browser": "Google Chrome / Microsoft Edge (Desktop GUI, interactive save dialog)",
+      "os": "macOS",
+      "runMode": "file:// offline cold start",
+      "saveMode": "blob-download-bounded",
+      "maxTestedBytes": null,
+      "status": "NOT_RUN",
+      "notes": "Interactive desktop GUI download prompt verification not run; direct filesystem streaming save is disabled in 1.0.0-rc.1 (no-atomic-exclusive-create)."
+    },
+    {
+      "browser": "Microsoft Edge (Desktop)",
+      "os": "Windows",
+      "runMode": "file:// offline cold start",
+      "saveMode": "blob-download-bounded",
+      "maxTestedBytes": null,
+      "status": "NOT_RUN",
+      "notes": "Not tested on Windows; direct filesystem streaming save is disabled in 1.0.0-rc.1 (no-atomic-exclusive-create)."
+    },
+    {
+      "browser": "Safari (Desktop)",
+      "os": "macOS",
+      "runMode": "file:// offline cold start",
+      "saveMode": "blob-download-bounded",
+      "maxTestedBytes": null,
+      "status": "NOT_RUN",
+      "notes": "Not tested yet."
+    },
+    {
+      "browser": "Firefox (Desktop)",
+      "os": "macOS / Windows / Linux",
+      "runMode": "file:// offline cold start",
+      "saveMode": "blob-download-bounded",
+      "maxTestedBytes": null,
+      "status": "NOT_RUN",
+      "notes": "Not tested yet."
+    },
+    {
+      "browser": "Chrome (Android Emulator / Device)",
+      "os": "Android",
+      "runMode": "online / downloaded local file",
+      "saveMode": "blob-download-bounded",
+      "maxTestedBytes": null,
+      "status": "NOT_RUN",
+      "notes": "Mobile browser execution not verified."
+    },
+    {
+      "browser": "Safari (iOS)",
+      "os": "iOS",
+      "runMode": "online / Files app",
+      "saveMode": "blob-download-bounded",
+      "maxTestedBytes": null,
+      "status": "NOT_RUN",
+      "notes": "No iOS test device authorized."
+    }
+  ]
+}

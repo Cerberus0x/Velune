@@ -1,0 +1,15 @@
+[package]
+name = "apate-mp4"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Streaming bounded MP4 top-level uuid appearance adapter for Apate Safe V2 candidate (0.1-candidate, NOT FROZEN)."
+
+[dependencies]
+# Strictly workspace apate-core (default-features = false, never test-deterministic-rng) + std.
+apate-core = { path = "../apate-core", default-features = false }
+
+[features]
+lf-lab = ["covers"]
+covers = ["apate-core/covers"]

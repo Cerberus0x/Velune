@@ -1,0 +1,17 @@
+{
+  "name": "apate-v1-restorer",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "Apate Legacy V1 offline browser restorer (read-only save-as, zero runtime dependencies)",
+  "license": "GPL-3.0-only",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "build": "node scripts/build-offline.mjs",
+    "build:velune": "node scripts/build-offline.mjs && node scripts/build-velune.mjs",
+    "build:v2": "node scripts/build-v2.mjs",
+    "test": "node --test"
+  }
+}

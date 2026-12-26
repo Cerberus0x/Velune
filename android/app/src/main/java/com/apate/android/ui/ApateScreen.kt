@@ -1,6 +1,9 @@
 package com.apate.android.ui
 
 import android.net.Uri
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import com.apate.android.operation.OperationErrorCode.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -49,8 +52,6 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.Launch
-import androidx.compose.material.icons.filled.RadioButtonChecked
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -58,7 +59,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import com.apate.android.vault.Work
+import com.apate.android.vault.WorkScreen
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -66,6 +68,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,12 +79,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -93,7 +95,6 @@ import com.apate.android.R
 import com.apate.android.core.LegacyConfidence
 import com.apate.android.operation.JournalPhase
 import com.apate.android.operation.OperationError
-import com.apate.android.operation.OperationProgress
 import com.apate.android.operation.OutputMode
 import com.apate.android.operation.RecoveryAction
 import com.apate.android.operation.RecoverySummary
@@ -118,12 +119,32 @@ fun ApateScreen(
     onRecover: (RecoveryAction) -> Unit,
     onChooseRecoverySource: () -> Unit,
     onOpenFile: (Uri) -> Unit,
+    onVault: (() -> Unit)? = null,
 ) {
     val scrollState = rememberScrollState()
     val busy = state.operation is OperationUiState.Processing
     val normalOperationsAllowed = ApateUiRules.normalOperationsAllowed(state.recoveryState)
     val normalControlsEnabled = !busy && normalOperationsAllowed
 
+    val processing = state.operation as? OperationUiState.Processing
+    if (processing != null) {
+        val progress = processing.progress
+        val started = remember { android.os.SystemClock.elapsedRealtime() }
+        val label = when (progress?.stage) {
+            "写入面具" -> "正在添加封面"
+            "还原文件头" -> "正在还原文件"
+            "复制原始负载" -> "正在复制内容"
+            "写入恢复数据" -> "正在保存文件"
+            else -> "正在处理"
+        }
+        androidx.activity.compose.BackHandler { }
+        ApateBackground {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = ApateSpacing.lg)) {
+                WorkScreen(Work(10, progress?.completedBytes ?: 0, progress?.totalBytes ?: 0, legacy = label, started = started), null)
+            }
+        }
+        return
+    }
     ApateBackground {
         Column(
             modifier = Modifier
@@ -139,6 +160,14 @@ fun ApateScreen(
                 enabled = normalControlsEnabled,
                 onSelected = onActionChanged,
             )
+
+            if (onVault != null) {
+                OutlinedButton(
+                    onClick = onVault,
+                    enabled = normalControlsEnabled && !state.showConfirmation,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("返回首页") }
+            }
 
             RecoverySurface(
                 state = state.recoveryState,
@@ -169,12 +198,22 @@ fun ApateScreen(
                 onOutputModeChanged = onOutputModeChanged,
                 onStart = onStart,
             )
-            OperationStatusSurface(state.operation, onOpenFile)
+            OperationStatusSurface(state.operation, state.recoveryState, onOpenFile)
             CerberusSignature(modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(ApateSpacing.xs))
         }
     }
 
+    val error = state.operation as? OperationUiState.Error
+    val dismissed = remember(state.operation) { mutableStateOf(false) }
+    if (error != null && !dismissed.value && !state.showConfirmation) {
+        AlertDialog(
+            onDismissRequest = { dismissed.value = true },
+            title = { Text("这次没能完成") },
+            text = { Text(legacyReason(error)) },
+            confirmButton = { TextButton({ dismissed.value = true }) { Text("知道了") } },
+        )
+    }
     ConfirmationDialog(state = state, onConfirm = onConfirm, onDismiss = onDismissConfirmation)
 }
 
@@ -215,8 +254,8 @@ private fun ApateHeader(selected: ScreenAction, enabled: Boolean, onSelected: (S
         verticalAlignment = Alignment.Top,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("Apate", style = ApateTypography.brand, maxLines = 1)
-            Text("兼容 Windows Apate v1.4.x", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
+            Text("Velune", style = ApateTypography.brand.copy(fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-1.7).sp), maxLines = 1)
+            Text("旧版 Apate · 不加密", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
         }
         ActionModeSwitch(selected = selected, enabled = enabled, onSelected = onSelected)
     }
@@ -296,39 +335,40 @@ private fun SelectedFileHero(source: SelectedDocument?, access: AccessCapability
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(232.dp)
+            .heightIn(min = 184.dp, max = 216.dp)
             .semantics {
-                contentDescription = source?.let { "已选择文件 ${it.displayName}" } ?: "尚未选择文件"
+                contentDescription = source?.let { "已选择文件 ${it.displayName}" } ?: "还没选文件"
             }
             .testTag("apate_selected_file"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
             painter = androidx.compose.ui.res.painterResource(R.drawable.apate_hero),
-            contentDescription = "Apate 文件主体",
+            contentDescription = "旧版文件",
             contentScale = ContentScale.Fit,
             modifier = Modifier
-                .weight(0.57f)
+                .weight(0.45f)
                 .fillMaxSize()
                 .padding(end = ApateSpacing.sm)
                 .graphicsLayer {
-                    scaleX = 1.42f
-                    scaleY = 1.42f
+                    scaleX = 1.16f
+                    scaleY = 1.16f
                     translationY = 10.dp.toPx()
                 },
         )
         Column(
-            modifier = Modifier.weight(0.43f).padding(start = ApateSpacing.sm),
+            modifier = Modifier.weight(0.55f).padding(start = ApateSpacing.sm),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.Start,
         ) {
             if (source == null) {
-                Text("尚未选择文件", style = ApateTypography.chineseHeading.copy(fontSize = 18.sp), color = ApateColors.TextSecondary)
+                Text("还没选文件", style = ApateTypography.chineseHeading.copy(fontSize = 18.sp), color = ApateColors.TextSecondary)
                 Spacer(Modifier.height(ApateSpacing.sm))
                 OutlinedButton(
                     onClick = onChoose,
                     enabled = enabled,
-                    modifier = Modifier.height(48.dp).semantics { contentDescription = "选择文件" },
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.heightIn(min=48.dp).semantics { contentDescription = "选择文件" },
                     shape = ApateShapes.pill,
                     border = BorderStroke(1.dp, ApateColors.BorderAccent),
                 ) {
@@ -388,7 +428,7 @@ private fun FormatSelector(
     onChooseCustomMask: () -> Unit,
 ) {
     val disguiseItems = listOf(
-        FormatItem(MaskChoice.ONE_KEY, "一键伪装"),
+        FormatItem(MaskChoice.ONE_KEY, "快速伪装"),
         FormatItem(MaskChoice.JPG, "JPG"),
         // Candidate C's visual order is MP4 then MOV; callbacks retain the real enum mapping.
         FormatItem(MaskChoice.MP4, "MP4"),
@@ -427,15 +467,11 @@ private fun FormatSelector(
                     )
                 }
             } else {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    disguiseItems.forEach { item ->
-                        FormatChoice(
-                            item = item,
-                            selected = item.choice == selected,
-                            enabled = enabled,
-                            onClick = { onSelected(item.choice) },
-                            modifier = Modifier.weight(1f),
-                        )
+                disguiseItems.chunked(3).forEach { line ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        line.forEach { item ->
+                            FormatChoice(item, item.choice == selected, enabled, { onSelected(item.choice) }, Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -453,7 +489,7 @@ private fun FormatSelector(
                         Icon(Icons.Default.Description, contentDescription = null, tint = ApateColors.TextAccent)
                         Spacer(Modifier.width(ApateSpacing.sm))
                         Text(
-                            customMask?.displayName ?: "尚未选择面具文件",
+                            customMask?.displayName ?: "还没选封面",
                             modifier = Modifier.weight(1f),
                             style = ApateTypography.chineseBody,
                             color = if (customMask == null) ApateColors.TextSecondary else ApateColors.TextPrimary,
@@ -463,10 +499,10 @@ private fun FormatSelector(
                         OutlinedButton(
                             onClick = onChooseCustomMask,
                             enabled = enabled,
-                            modifier = Modifier.height(48.dp).semantics { contentDescription = "选择面具文件" },
+                            modifier = Modifier.height(48.dp).semantics { contentDescription = "选择封面" },
                             shape = ApateShapes.pill,
                             border = BorderStroke(1.dp, ApateColors.BorderAccent),
-                        ) { Text("选择面具文件", style = ApateTypography.primaryAction.copy(fontSize = 14.sp)) }
+                        ) { Text("选择封面", style = ApateTypography.primaryAction.copy(fontSize = 14.sp)) }
                     }
                 }
             }
@@ -476,46 +512,16 @@ private fun FormatSelector(
 
 @Composable
 private fun FormatChoice(item: FormatItem, selected: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .height(84.dp)
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .semantics {
-                this.selected = selected
-                this.role = Role.RadioButton
-                stateDescription = if (selected) "已选择" else "未选择"
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(ApateSpacing.xs),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(43.dp)
-                .border(
-                    width = if (selected) 2.dp else 1.dp,
-                    color = if (selected) ApateColors.Primary else ApateColors.BorderSubtle,
-                    shape = CircleShape,
-                )
-                .background(if (selected) ApateColors.Primary.copy(alpha = 0.16f) else Color.Transparent, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (selected) Icons.Default.RadioButtonChecked else Icons.Default.RadioButtonUnchecked,
-                contentDescription = null,
-                tint = if (selected) ApateColors.TextPrimary else ApateColors.TextSecondary,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-        Text(
-            item.label,
-            style = ApateTypography.latinLabel.copy(fontSize = 12.sp),
-            color = if (enabled || selected) ApateColors.TextSecondary else ApateColors.TextMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Box(
-            modifier = Modifier.width(28.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (selected) ApateColors.Primary else Color.Transparent),
-        )
+    val shape = RoundedCornerShape(16.dp)
+    Box(modifier.heightIn(min = 48.dp)
+        .clip(shape)
+        .background(if (selected) Color(0xff204da4) else Color(0xff101e3c))
+        .border(1.dp, if (selected) ApateColors.TextAccent else ApateColors.BorderSubtle, shape)
+        .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+        .semantics { stateDescription = if (selected) "已选择" else "未选择" }
+        .padding(horizontal = 4.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
+        Text(item.label, style = ApateTypography.chineseBody.copy(fontSize = 14.sp),
+            color = if (selected) ApateColors.TextPrimary else ApateColors.TextSecondary)
     }
 }
 
@@ -537,13 +543,14 @@ private fun OutputPanel(
             verticalArrangement = Arrangement.spacedBy(ApateSpacing.lg),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("输出位置", style = ApateTypography.chineseHeading)
+                Text("保存方式", style = ApateTypography.chineseHeading)
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Default.Description, contentDescription = null, tint = ApateColors.TextAccent, modifier = Modifier.size(18.dp))
             }
             OutputModeSwitch(state = state, enabled = controlsEnabled, onSelected = onOutputModeChanged)
             CapabilityNotice(state.access)
             SafetyNotice(state)
+            OutputNameAndPrivacyNotice(state)
             HorizontalDivider(color = ApateColors.BorderSubtle)
             PrimaryOperationButton(state, controlsEnabled, onStart)
         }
@@ -634,11 +641,11 @@ private fun RowScope.OutputModeOption(
 @Composable
 private fun CapabilityNotice(access: AccessCapability) {
     val (icon, text, color) = when (access) {
-        AccessCapability.UNKNOWN -> Triple(Icons.Default.Info, "正在检测文件能力…", ApateColors.TextSecondary)
-        AccessCapability.IN_PLACE_READY -> Triple(Icons.Default.Check, "只修改必要字节，大文件也可快速完成", ApateColors.TextSecondary)
-        is AccessCapability.SAVE_AS_ONLY -> Triple(Icons.Default.CloudUpload, "当前文件来源仅支持另存，可能需要完整复制：${access.reason}", ApateColors.TextSecondary)
-        is AccessCapability.READ_ONLY -> Triple(Icons.Default.Download, "当前文件来源仅可读取，将创建新的输出文件：${access.reason}", ApateColors.TextSecondary)
-        is AccessCapability.UNAVAILABLE -> Triple(Icons.Default.ErrorOutline, "当前文件暂不可用，无法开始操作：${access.reason}", ApateColors.Error)
+        AccessCapability.UNKNOWN -> Triple(Icons.Default.Info, "正在检查保存方式", ApateColors.TextSecondary)
+        AccessCapability.IN_PLACE_READY -> Triple(Icons.Default.Check, "可以直接修改原件，也可以另存一份", ApateColors.TextSecondary)
+        is AccessCapability.SAVE_AS_ONLY -> Triple(Icons.Default.CloudUpload, "请另存一份，大文件需要一些时间", ApateColors.TextSecondary)
+        is AccessCapability.READ_ONLY -> Triple(Icons.Default.Download, "原件只读，请另存一份", ApateColors.TextSecondary)
+        is AccessCapability.UNAVAILABLE -> Triple(Icons.Default.ErrorOutline, "请重新选择文件", ApateColors.Error)
     }
     Row(
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = text },
@@ -653,21 +660,86 @@ private fun CapabilityNotice(access: AccessCapability) {
 @Composable
 private fun SafetyNotice(state: ApateUiState) {
     val text = when {
-        state.access is AccessCapability.UNAVAILABLE -> "请重新选择可访问的文件。"
-        state.action == ScreenAction.REVEAL && state.revealPreflight == RevealPreflight.Deferred -> "当前来源需要在另存时完整读取并验证。源文件不会被修改。"
-        state.action == ScreenAction.REVEAL && state.revealPreflight == RevealPreflight.Invalid -> "文件结构无效，不能执行还原。"
-        state.action == ScreenAction.REVEAL && state.revealPreflight == RevealPreflight.Checking && state.source != null -> "正在检查文件结构。"
-        state.action == ScreenAction.REVEAL && state.revealPreflight is RevealPreflight.Unavailable -> "当前文件无法读取或验证，不能执行还原：${state.revealPreflight.error.detail}"
-        state.action == ScreenAction.REVEAL && (state.revealPreflight as? RevealPreflight.Valid)?.inspection?.confidence == LegacyConfidence.STRUCTURE_ONLY -> "此文件仅符合 Legacy V1 结构，不能确认来源。请先确认并优先另存。"
-        state.action == ScreenAction.REVEAL && state.outputMode == OutputMode.IN_PLACE -> "原地还原会改写所选文件；请确认已保留副本。"
-        state.action == ScreenAction.REVEAL && state.revealPreflight == RevealPreflight.NotRequested -> "选择文件后将自动识别 Windows Apate v1.4.x 数据。"
-        state.outputMode == OutputMode.SAVE_AS -> "将创建新的输出文件；源文件不会被修改。"
-        else -> "输出严格兼容 Windows Apate v1.4.x Legacy V1。"
+        state.access is AccessCapability.UNAVAILABLE -> "请检查文件是否还在原来的位置"
+        state.action == ScreenAction.REVEAL && state.revealPreflight == RevealPreflight.Deferred -> "另存时会检查整个文件，原件保持不变"
+        state.action == ScreenAction.REVEAL && state.revealPreflight == RevealPreflight.Invalid -> "没找到旧版内容，请换个文件"
+        state.action == ScreenAction.REVEAL && state.revealPreflight == RevealPreflight.Checking && state.source != null -> "正在检查文件"
+        state.action == ScreenAction.REVEAL && state.revealPreflight is RevealPreflight.Unavailable -> "请先把完整的文件保存到手机上"
+        state.action == ScreenAction.REVEAL && (state.revealPreflight as? RevealPreflight.Valid)?.inspection?.confidence == LegacyConfidence.STRUCTURE_ONLY -> "普通文件也可能被识别为旧版文件，请确认来源并另存一份"
+        state.action == ScreenAction.REVEAL && state.outputMode == OutputMode.IN_PLACE && state.access == AccessCapability.IN_PLACE_READY -> "还原会改写原件，请先保留一份副本"
+        state.action == ScreenAction.REVEAL && state.revealPreflight == RevealPreflight.NotRequested -> "选择旧版文件后会自动检查"
+        state.outputMode == OutputMode.SAVE_AS -> "另存一份，保留原件"
+        else -> "只改变文件外观，内容不会加密"
     }
     val isError = state.access is AccessCapability.UNAVAILABLE || state.revealPreflight == RevealPreflight.Invalid || state.revealPreflight is RevealPreflight.Unavailable
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ApateSpacing.sm), verticalAlignment = Alignment.Top) {
         Icon(if (isError) Icons.Default.WarningAmber else Icons.Default.Info, contentDescription = null, tint = if (isError) ApateColors.Error else ApateColors.TextAccent, modifier = Modifier.size(18.dp))
         Text(text, style = ApateTypography.chineseBody, color = if (isError) ApateColors.Error else ApateColors.TextSecondary)
+    }
+}
+
+@Composable
+private fun OutputNameAndPrivacyNotice(state: ApateUiState) {
+    val suggestedName = ApateUiRules.suggestedOutputName(
+        action = state.action,
+        sourceDisplayName = state.source?.document?.displayName,
+        maskChoice = state.maskChoice,
+        customMaskDisplayName = state.customMask?.document?.displayName,
+        outputMode = state.outputMode,
+    )
+    val sourceDisplayName = state.source?.document?.displayName
+    val isDeferredReveal = state.action == ScreenAction.REVEAL && state.revealPreflight == RevealPreflight.Deferred
+    val outputNameText = ApateUiRules.outputNameNoticeText(
+        hasSource = state.source != null,
+        sourceDisplayName = sourceDisplayName,
+        access = state.access,
+        outputMode = state.outputMode,
+        suggestedName = suggestedName,
+    )
+    val exposeOriginalName = ApateUiRules.disguiseNameMayExposeOriginal(
+        action = state.action,
+        sourceDisplayName = sourceDisplayName,
+        outputDisplayName = suggestedName,
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ApateShapes.control)
+            .background(ApateColors.Control.copy(alpha = 0.36f))
+            .border(1.dp, ApateColors.BorderSubtle, ApateShapes.control)
+            .padding(horizontal = ApateSpacing.md, vertical = ApateSpacing.sm)
+            .testTag("apate_privacy_notice"),
+        verticalArrangement = Arrangement.spacedBy(ApateSpacing.xs),
+    ) {
+        Text("用网盘或聊天软件传文件时，务必选择原件传输", style = ApateTypography.chineseBody, color = ApateColors.TextAccent)
+        if (isDeferredReveal) {
+            Text(
+                "另存时才能检查文件。普通文件也可能被误认，请先确认来源",
+                style = ApateTypography.chineseBody.copy(fontSize = 12.sp),
+                color = ApateColors.TextAccent,
+            )
+        }
+        if (outputNameText != null) {
+            Text(outputNameText, style = ApateTypography.chineseBody.copy(fontSize = 12.sp), color = ApateColors.TextSecondary)
+        }
+        if (exposeOriginalName) {
+            Text(
+                "文件名里还有原名，想隐藏它可以在另存时改名",
+                style = ApateTypography.chineseBody.copy(fontSize = 12.sp),
+                color = ApateColors.TextAccent,
+            )
+        }
+        Text(
+            "旧版文件没有加密，任何人都能还原",
+            style = ApateTypography.chineseBody.copy(fontSize = 12.sp),
+            color = ApateColors.TextMuted,
+        )
+        Text(
+            "文件在本机处理。网盘可能自动同步原件和还原后的内容",
+            style = ApateTypography.chineseBody.copy(fontSize = 12.sp),
+            color = ApateColors.TextMuted,
+        )
     }
 }
 
@@ -712,14 +784,40 @@ private fun primaryCtaPresentation(state: ApateUiState, controlsEnabled: Boolean
             enabled = false,
             gradient = disabledGradient,
         )
-        is OperationUiState.Success -> PrimaryCtaPresentation(
-            visual = PrimaryCtaVisual.SUCCESS,
-            label = "文件已成功$actionName",
-            contentDescription = "文件已成功$actionName",
-            stateDescription = "操作成功",
-            enabled = false,
-            gradient = listOf(ApateColors.Success, ApateColors.Success, ApateColors.Bright),
-        )
+        is OperationUiState.Success -> when {
+            state.operation.contentCommitted && state.operation.isRecovery -> PrimaryCtaPresentation(
+                visual = PrimaryCtaVisual.SUCCESS,
+                label = "文件恢复处理完成",
+                contentDescription = "文件恢复处理完成",
+                stateDescription = "恢复已完成",
+                enabled = false,
+                gradient = listOf(ApateColors.Success, ApateColors.Success, ApateColors.Bright),
+            )
+            state.operation.contentCommitted -> PrimaryCtaPresentation(
+                visual = PrimaryCtaVisual.SUCCESS,
+                label = "已$actionName",
+                contentDescription = "已$actionName",
+                stateDescription = "操作成功",
+                enabled = false,
+                gradient = listOf(ApateColors.Success, ApateColors.Success, ApateColors.Bright),
+            )
+            state.recoveryState !is RecoveryState.None -> PrimaryCtaPresentation(
+                visual = PrimaryCtaVisual.IDLE,
+                label = "请先完成恢复",
+                contentDescription = "请先完成恢复",
+                stateDescription = "不可用",
+                enabled = false,
+                gradient = disabledGradient,
+            )
+            else -> PrimaryCtaPresentation(
+                visual = PrimaryCtaVisual.IDLE,
+                label = "恢复已处理",
+                contentDescription = "恢复已处理",
+                stateDescription = "未写入新文件",
+                enabled = false,
+                gradient = disabledGradient,
+            )
+        }
         is OperationUiState.Error -> {
             val retryLabel = "重试$actionName"
             val retryEnabled = controlsEnabled && !state.operation.recoveryAvailable && canStartFromUi(state)
@@ -808,63 +906,80 @@ private fun canStartFromUi(state: ApateUiState): Boolean {
 }
 
 @Composable
-private fun OperationStatusSurface(operation: OperationUiState, onOpenFile: (Uri) -> Unit) {
+private fun OperationStatusSurface(operation: OperationUiState, recoveryState: RecoveryState, onOpenFile: (Uri) -> Unit) {
     when (operation) {
         OperationUiState.Idle -> Unit
-        is OperationUiState.Processing -> ProcessingSurface(operation.progress)
-        is OperationUiState.Success -> SuccessSurface(operation, onOpenFile)
+        is OperationUiState.Processing -> Unit
+        is OperationUiState.Success -> SuccessSurface(operation, recoveryState, onOpenFile)
         is OperationUiState.Error -> ErrorSurface(operation)
     }
 }
 
 @Composable
-private fun ProcessingSurface(progress: OperationProgress?) {
+private fun SuccessSurface(operation: OperationUiState.Success, recoveryState: RecoveryState, onOpenFile: (Uri) -> Unit) {
+    val recoveryStillPending = !operation.contentCommitted && recoveryState is RecoveryState.Pending
+    val recoveryBlocked = !operation.contentCommitted && recoveryState !is RecoveryState.None
+    val titleText = when {
+        operation.contentCommitted && operation.isRecovery -> "文件恢复处理完成"
+        operation.contentCommitted -> "内容处理完成"
+        recoveryStillPending -> "已找到上次的记录，请继续恢复"
+        recoveryBlocked -> "请先查看恢复提示"
+        else -> "恢复操作完成"
+    }
+    val semanticsLabel = when {
+        operation.contentCommitted && operation.isRecovery -> "文件恢复处理完成"
+        operation.contentCommitted -> "操作成功"
+        recoveryStillPending -> "恢复记录已更新，请继续恢复"
+        recoveryBlocked -> "恢复状态尚未完成"
+        else -> "恢复操作完成"
+    }
+    val detailNameText = ApateUiRules.successDisplayNameText(
+        outputDisplayName = operation.outputDisplayName,
+        contentCommitted = operation.contentCommitted,
+        recoveryState = recoveryState,
+    )
+    val hasExplicitName = !operation.outputDisplayName.isNullOrBlank()
     Surface(
-        modifier = Modifier.fillMaxWidth().semantics {
-            liveRegion = LiveRegionMode.Polite
-            stateDescription = progress?.stage ?: "正在处理"
-        },
+        modifier = Modifier.fillMaxWidth().testTag("apate_operation_result").semantics { contentDescription = semanticsLabel },
         shape = ApateShapes.control,
-        color = ApateColors.Control,
-        border = BorderStroke(1.dp, ApateColors.BorderSubtle),
+        color = if (operation.contentCommitted) ApateColors.Success.copy(alpha = 0.58f) else ApateColors.Control,
+        border = BorderStroke(1.dp, if (operation.contentCommitted) ApateColors.TextAccent.copy(alpha = 0.42f) else ApateColors.BorderAccent),
     ) {
         Column(Modifier.padding(ApateSpacing.lg), verticalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
-            Text("正在处理", style = MaterialTheme.typography.titleMedium)
-            progress?.let {
-                Text(it.stage, style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
-                val fraction = if (it.totalBytes > 0) (it.completedBytes.toFloat() / it.totalBytes.toFloat()).coerceIn(0f, 1f) else null
-                if (fraction == null) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = ApateColors.Primary)
-                } else {
-                    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = ApateColors.Primary)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
+                Icon(if (recoveryBlocked) Icons.Default.Info else Icons.Default.Check, contentDescription = null, tint = ApateColors.TextPrimary)
+                Text(titleText, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(detailNameText, style = ApateTypography.fileTitle.copy(fontSize = 18.sp))
+            if (!operation.contentCommitted && recoveryStillPending && hasExplicitName) {
+                Text("还没写入新文件，请在上方继续恢复", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
+            } else if (!operation.contentCommitted && !recoveryBlocked && hasExplicitName) {
+                Text("没有生成新文件", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
+            }
+            if (operation.renamePending) Text("内容已保存，稍后可以再改名", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
+            if (operation.contentCommitted || !recoveryBlocked) {
+                OutlinedButton(onClick = { onOpenFile(operation.outputUri) }, modifier = Modifier.height(48.dp), shape = ApateShapes.pill, border = BorderStroke(1.dp, ApateColors.TextAccent)) {
+                    Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(ApateSpacing.xs))
+                    Text("打开文件", style = ApateTypography.primaryAction.copy(fontSize = 14.sp))
                 }
-            } ?: LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = ApateColors.Primary)
+            }
         }
     }
 }
 
-@Composable
-private fun SuccessSurface(operation: OperationUiState.Success, onOpenFile: (Uri) -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().testTag("apate_operation_result").semantics { contentDescription = "操作成功" },
-        shape = ApateShapes.control,
-        color = ApateColors.Success.copy(alpha = 0.58f),
-        border = BorderStroke(1.dp, ApateColors.TextAccent.copy(alpha = 0.42f)),
-    ) {
-        Column(Modifier.padding(ApateSpacing.lg), verticalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
-                Icon(Icons.Default.Check, contentDescription = null, tint = ApateColors.TextPrimary)
-                Text(if (operation.contentCommitted) "内容处理完成" else "恢复操作完成", style = MaterialTheme.typography.titleMedium)
-            }
-            Text(operation.outputDisplayName ?: "文件已完成", style = ApateTypography.fileTitle.copy(fontSize = 18.sp))
-            if (operation.renamePending) Text("内容已完成，文件名未修改，可稍后重试。", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
-            OutlinedButton(onClick = { onOpenFile(operation.outputUri) }, modifier = Modifier.height(48.dp), shape = ApateShapes.pill, border = BorderStroke(1.dp, ApateColors.TextAccent)) {
-                Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(ApateSpacing.xs))
-                Text("打开文件", style = ApateTypography.primaryAction.copy(fontSize = 14.sp))
-            }
-        }
-    }
+private fun legacyReason(operation: OperationUiState.Error) = when (operation.error.code) {
+    PERMISSION_DENIED -> "请重新选择原件，允许 Velune 访问"
+    SAVE_AS_REQUIRED, RANDOM_ACCESS_UNSUPPORTED -> "请另选保存位置，避开原件和封面"
+    INSUFFICIENT_SPACE -> "请腾出一些空间再试"
+    INVALID_LEGACY_FORMAT -> "请换用完整的旧版文件"
+    READ_WRITE_FAILURE, STORAGE_UNAVAILABLE -> "请检查文件和保存位置，再试一次"
+    VERIFICATION_FAILURE, OUTPUT_VERIFICATION_UNAVAILABLE -> "文件核对没通过，请保留原件再试"
+    RENAME_PENDING -> "文件已保存，稍后可以再改名"
+    JOURNAL_UNAVAILABLE, RECOVERY_PENDING -> "请先查看上次的操作"
+    RECOVERY_STATE_MISMATCH -> "请重新选择上次的原件"
+    BUSY -> "请等上次的操作完成"
+    CUSTOM_MASK_REQUIRED -> "请先选一个封面"
 }
 
 @Composable
@@ -878,11 +993,11 @@ private fun ErrorSurface(operation: OperationUiState.Error) {
         Column(Modifier.padding(ApateSpacing.lg), verticalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
                 Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = ApateColors.Error)
-                Text("处理失败", style = MaterialTheme.typography.titleMedium, color = ApateColors.TextPrimary)
+                Text("未完成", style = MaterialTheme.typography.titleMedium, color = ApateColors.TextPrimary)
             }
-            Text(operation.error.detail, style = ApateTypography.chineseBody, color = ApateColors.TextPrimary)
-            if (operation.recoveryAvailable) Text("存在待恢复任务，请先完成恢复。", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
-            if (operation.outputUri != null) Text("请检查或删除未验证的输出文件后重试。", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
+            Text(legacyReason(operation), style = ApateTypography.chineseBody, color = ApateColors.TextPrimary)
+            if (operation.recoveryAvailable) Text("请先恢复上次的操作", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
+            if (operation.outputUri != null) Text("请检查刚保存的文件，确认完整后再使用", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
         }
     }
 }
@@ -903,7 +1018,7 @@ private fun RecoveryCheckingSurface() {
         Row(Modifier.padding(ApateSpacing.lg), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = ApateColors.TextAccent)
             Spacer(Modifier.width(ApateSpacing.sm))
-            Text("正在检查安全操作记录…", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
+            Text("正在检查上次的操作", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
         }
     }
 }
@@ -914,11 +1029,11 @@ private fun RecoveryPendingSurface(recovery: RecoverySummary, enabled: Boolean, 
         Column(Modifier.padding(ApateSpacing.xl), verticalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
                 Icon(Icons.Default.WarningAmber, contentDescription = null, tint = ApateColors.TextAccent)
-                Text("检测到待恢复任务", style = ApateTypography.chineseHeading.copy(fontSize = 18.sp))
+                Text("上次的操作还没完成", style = ApateTypography.chineseHeading.copy(fontSize = 18.sp))
             }
-            Text("阶段：${recovery.phase}", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
+            Text(if (recovery.phase == JournalPhase.RENAME_PENDING) "内容已保存，还差改名" else "请保留原件，选择接下来怎么做", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
             if (recovery.permissionLost) {
-                Text("原文件权限可能已丢失。请选择同一文件重新绑定；内容不会在匹配前写入。", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
+                Text("请重新选择上次的原件，核对后再继续", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
                 OutlinedButton(onClick = onChooseRecoverySource, enabled = enabled, modifier = Modifier.height(48.dp), shape = ApateShapes.pill, border = BorderStroke(1.dp, ApateColors.BorderAccent)) {
                     Text("重新选择文件", style = ApateTypography.primaryAction.copy(fontSize = 14.sp))
                 }
@@ -926,7 +1041,7 @@ private fun RecoveryPendingSurface(recovery: RecoverySummary, enabled: Boolean, 
             Row(horizontalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
                 if (recovery.phase == JournalPhase.RECOVERY_DURABLE) {
                     OutlinedButton(onClick = { onRecover(RecoveryAction.ROLLBACK) }, enabled = enabled, modifier = Modifier.height(48.dp), shape = ApateShapes.pill) {
-                        Text("回滚", style = ApateTypography.primaryAction.copy(fontSize = 14.sp))
+                        Text("撤销更改", style = ApateTypography.primaryAction.copy(fontSize = 14.sp))
                     }
                     if (recovery.canContinue) {
                         Button(onClick = { onRecover(RecoveryAction.CONTINUE) }, enabled = enabled, modifier = Modifier.height(48.dp), shape = ApateShapes.pill) {
@@ -954,10 +1069,10 @@ private fun RecoveryUnavailableSurface(error: OperationError) {
         Column(Modifier.padding(ApateSpacing.xl), verticalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
                 Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = ApateColors.Error)
-                Text("安全操作记录不可用", style = ApateTypography.chineseHeading.copy(fontSize = 18.sp))
+                Text("暂时读不到上次的记录", style = ApateTypography.chineseHeading.copy(fontSize = 18.sp))
             }
-            Text("安全操作记录无法读取。为避免覆盖恢复信息，已禁止开始新任务。", style = ApateTypography.chineseBody, color = ApateColors.TextPrimary)
-            Text(error.detail, style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
+            Text("请保留原件，重新打开 Velune 后再试", style = ApateTypography.chineseBody, color = ApateColors.TextPrimary)
+            Text("请先别删除应用或清除应用数据", style = ApateTypography.chineseBody, color = ApateColors.TextSecondary)
         }
     }
 }
@@ -965,17 +1080,47 @@ private fun RecoveryUnavailableSurface(error: OperationError) {
 @Composable
 private fun ConfirmationDialog(state: ApateUiState, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     if (!state.showConfirmation) return
+    val isStructureOnly = state.action == ScreenAction.REVEAL &&
+        (state.revealPreflight as? RevealPreflight.Valid)?.inspection?.confidence == LegacyConfidence.STRUCTURE_ONLY
+    val isDeferredReveal = state.action == ScreenAction.REVEAL && state.revealPreflight == RevealPreflight.Deferred
+    val suggestedName = ApateUiRules.suggestedOutputName(
+        action = state.action,
+        sourceDisplayName = state.source?.document?.displayName,
+        maskChoice = state.maskChoice,
+        customMaskDisplayName = state.customMask?.document?.displayName,
+        outputMode = state.outputMode,
+    )
     val text = when {
-        state.action == ScreenAction.REVEAL && state.revealPreflight == RevealPreflight.Deferred -> "当前来源需要在另存时完整读取并验证。源文件不会被修改。"
-        state.action == ScreenAction.REVEAL && state.outputMode == OutputMode.IN_PLACE -> "请确认这是Apate 文件；原地还原会改写所选文件。"
-        state.action == ScreenAction.REVEAL -> "请确认这是Apate 文件；另存为不会修改源文件。"
-        state.outputMode == OutputMode.SAVE_AS -> "将创建新的输出文件；源文件不会被修改。"
-        else -> "将按 Windows Apate v1.4.x Legacy V1 格式处理文件。"
+        isDeferredReveal -> "另存时会检查整个文件，原件保持不变"
+        isStructureOnly && state.outputMode == OutputMode.IN_PLACE ->
+            "这也可能是普通文件。继续会改写原件，请先确认来源并保留副本"
+        isStructureOnly ->
+            "这也可能是普通文件。请确认来源，另存时避开原件"
+        state.action == ScreenAction.REVEAL && state.outputMode == OutputMode.IN_PLACE -> "请确认这是旧版文件，还原会改写原件"
+        state.action == ScreenAction.REVEAL -> "请确认这是旧版文件，另存后会保留原件"
+        state.outputMode == OutputMode.SAVE_AS -> "另存一份，保留原件"
+        else -> "将直接修改原件，请先保留一份副本"
+    }
+    val extraText = when {
+        isDeferredReveal ->
+            "另存时才能检查文件。普通文件也可能被误认，请先确认来源\n" +
+                "建议保存为 ${suggestedName ?: "Velune"}，另存时请避开原件。" +
+                "旧版文件没有加密，网盘可能同步还原后的内容"
+        state.outputMode == OutputMode.SAVE_AS && suggestedName != null ->
+            "建议保存为 $suggestedName，另存时请避开原件。"
+        else -> null
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("确认操作", style = ApateTypography.chineseHeading.copy(fontSize = 19.sp)) },
-        text = { Text(text, style = ApateTypography.chineseBody) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(ApateSpacing.sm)) {
+                Text(text, style = ApateTypography.chineseBody)
+                if (extraText != null) {
+                    Text(extraText, style = ApateTypography.chineseBody.copy(fontSize = 12.sp))
+                }
+            }
+        },
         confirmButton = { Button(onClick = onConfirm, shape = ApateShapes.pill, modifier = Modifier.height(48.dp)) { Text("确认", style = ApateTypography.primaryAction.copy(fontSize = 15.sp)) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.height(48.dp)) { Text("取消", style = ApateTypography.primaryAction.copy(fontSize = 15.sp)) } },
         containerColor = ApateColors.PanelStrong,

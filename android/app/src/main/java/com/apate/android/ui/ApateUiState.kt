@@ -36,6 +36,7 @@ sealed interface OperationUiState {
         val outputDisplayName: String?,
         val contentCommitted: Boolean,
         val renamePending: Boolean,
+        val isRecovery: Boolean = false,
     ) : OperationUiState
     data class Error(
         val error: OperationError,
@@ -119,6 +120,86 @@ internal object ApateUiRules {
         else -> false
     }
 
+    fun suggestedOutputName(
+        action: ScreenAction,
+        sourceDisplayName: String?,
+        maskChoice: MaskChoice,
+        customMaskDisplayName: String?,
+        outputMode: OutputMode,
+    ): String? {
+        val name = sourceDisplayName ?: if (outputMode == OutputMode.SAVE_AS) "Velune" else return null
+        return if (action == ScreenAction.REVEAL) {
+            val dot = name.lastIndexOf('.')
+            if (dot > 0) name.substring(0, dot) else "$name.restored"
+        } else {
+            val extension = when (maskChoice) {
+                MaskChoice.ONE_KEY, MaskChoice.MP4 -> ".mp4"
+                MaskChoice.JPG -> ".jpg"
+                MaskChoice.MOV -> ".mov"
+                MaskChoice.EXE -> ".exe"
+                MaskChoice.CUSTOM -> customExtension(customMaskDisplayName)
+                    ?: if (outputMode == OutputMode.SAVE_AS) ".disguised" else ""
+            }
+            name + extension
+        }
+    }
+
+    fun customExtension(name: String?): String? {
+        val dot = name?.lastIndexOf('.') ?: return null
+        return if (dot > 0 && dot < name.length) name.substring(dot) else null
+    }
+
+    fun disguiseNameMayExposeOriginal(
+        action: ScreenAction,
+        sourceDisplayName: String?,
+        outputDisplayName: String?,
+    ): Boolean {
+        if (action != ScreenAction.DISGUISE) return false
+        if (sourceDisplayName.isNullOrBlank() || outputDisplayName.isNullOrBlank()) return false
+        return outputDisplayName.contains(sourceDisplayName, ignoreCase = true)
+    }
+
+    fun outputNameNoticeText(
+        hasSource: Boolean,
+        sourceDisplayName: String?,
+        access: AccessCapability,
+        outputMode: OutputMode,
+        suggestedName: String?,
+    ): String? = when {
+        !hasSource -> null
+        access is AccessCapability.UNAVAILABLE ->
+            "当前文件暂不可用，无法执行处理；请检查文件是否还在原来的位置"
+        access is AccessCapability.SAVE_AS_ONLY || access is AccessCapability.READ_ONLY ->
+            if (outputMode == OutputMode.SAVE_AS) {
+                "建议保存为 ${suggestedName ?: "Velune"}，另存时请避开原件"
+            } else {
+                "请选「另存为」，原件会保留"
+            }
+        access == AccessCapability.UNKNOWN ->
+            "正在确认保存方式和文件名"
+        outputMode == OutputMode.SAVE_AS ->
+            "建议保存为 ${suggestedName ?: "Velune"}，另存时请避开原件"
+        suggestedName != null && suggestedName != sourceDisplayName ->
+            "将改写原件，并尝试改名为 $suggestedName"
+        else ->
+            "将改写原件，文件名可能保持不变"
+    }
+
+    fun successDisplayNameText(
+        outputDisplayName: String?,
+        contentCommitted: Boolean,
+        recoveryState: RecoveryState,
+    ): String {
+        val nonBlankName = outputDisplayName?.takeIf { it.isNotBlank() }
+        if (nonBlankName != null) return nonBlankName
+        return when {
+            contentCommitted -> "文件已保存，请到保存位置查看"
+            recoveryState is RecoveryState.Pending -> "已找到原件，请继续恢复，还没写入新文件"
+            recoveryState is RecoveryState.Unavailable || recoveryState is RecoveryState.Checking ->
+                "还没写入新文件，请先查看上方提示"
+            else -> "上次的操作已撤销，没有写入新文件"
+        }
+    }
 }
 
 data class ApateUiState(

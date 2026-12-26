@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = [
+    "apate-core",
+    "apate-mp4",
+    "apate-cli",
+    "apate-jni",
+    "apate-win-volume",
+    "apate-wasm",
+]
+
+[workspace.package]
+version = "0.1.0-candidate.1"
+edition = "2021"
+rust-version = "1.75"
+publish = false

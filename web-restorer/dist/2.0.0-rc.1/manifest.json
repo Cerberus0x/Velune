@@ -1,0 +1,9 @@
+{
+  "version": "2.0.0-rc.1",
+  "format": "0.1-candidate",
+  "frozen": false,
+  "legacy": "b5be2a722eff23c04d7d733e28dd294a148294d1ac3d8a4fc990495bdb117754",
+  "wasm": "9b6e0c76c8f0ae28c198acbc44a924d69a6c35cf19482ae18d4910b671912680",
+  "html": "b11ee301adc97db99fedb82df4fa320c98c5db1240bb8900df4ac2b7ac18f288",
+  "maxZip": 134217728
+}

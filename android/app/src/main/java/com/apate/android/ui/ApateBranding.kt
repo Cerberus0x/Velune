@@ -36,7 +36,7 @@ import com.apate.android.R
 import com.apate.android.ui.theme.ApateTypography
 import kotlinx.coroutines.launch
 
-private const val SplashExitDurationMillis = 220
+private const val SplashExitDurationMillis = 120
 
 private val CerberusSignatureStyle = androidx.compose.ui.text.TextStyle(
     fontFamily = ApateTypography.cerberusSignature,
@@ -66,47 +66,47 @@ fun ApateSplashScreen(onFinished: () -> Unit) {
 
     LaunchedEffect(Unit) {
         if (!animationsEnabled) {
-            kotlinx.coroutines.delay(120L)
+            kotlinx.coroutines.delay(1L)
             onFinished()
             return@LaunchedEffect
         }
         kotlinx.coroutines.coroutineScope {
             launch {
-                glowStrength.animateTo(0.82f, tween(520))
-                glowStrength.animateTo(0.62f, tween(360))
+                glowStrength.animateTo(0.82f, tween(300))
+                glowStrength.animateTo(0.62f, tween(210))
             }
             launch {
                 iconAlpha.animateTo(1f, tween(240))
             }
             launch {
-                iconScale.animateTo(1.04f, tween(360))
+                iconScale.animateTo(1.04f, tween(210))
                 iconScale.animateTo(1f, tween(180))
             }
             launch {
                 iconOffsetY.animateTo(0f, tween(420))
             }
             launch {
-                kotlinx.coroutines.delay(360L)
+                kotlinx.coroutines.delay(100L)
                 titleAlpha.animateTo(1f, tween(260))
             }
             launch {
-                kotlinx.coroutines.delay(360L)
+                kotlinx.coroutines.delay(100L)
                 titleOffsetY.animateTo(0f, tween(300))
             }
             launch {
-                kotlinx.coroutines.delay(360L)
-                titleLetterSpacing.animateTo(-2.34f, tween(360))
+                kotlinx.coroutines.delay(100L)
+                titleLetterSpacing.animateTo(-2.34f, tween(210))
             }
             launch {
-                kotlinx.coroutines.delay(680L)
+                kotlinx.coroutines.delay(160L)
                 signatureAlpha.animateTo(1f, tween(260))
             }
             launch {
-                kotlinx.coroutines.delay(680L)
+                kotlinx.coroutines.delay(160L)
                 signatureOffsetX.animateTo(0f, tween(320))
             }
         }
-        kotlinx.coroutines.delay(260L)
+        kotlinx.coroutines.delay(30L)
         containerAlpha.animateTo(
             targetValue = 0f,
             animationSpec = tween(durationMillis = SplashExitDurationMillis),
@@ -176,14 +176,14 @@ fun ApateBrandingContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Image(
-                painter = painterResource(R.drawable.apate_icon_foreground),
-                contentDescription = "Apate icon",
+                painter = painterResource(R.drawable.velune_mark),
+                contentDescription = "Velune 图标",
                 modifier = iconModifier
                     .size(144.dp)
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp)),
             )
             androidx.compose.material3.Text(
-                text = "Apate",
+                text = "Velune",
                 style = ApateTypography.brand.copy(
                     fontSize = 48.sp,
                     lineHeight = 52.sp,

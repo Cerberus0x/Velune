@@ -1,0 +1,17 @@
+{
+  "toolId": "apate-v1-restorer",
+  "version": "1.0.0-rc.1",
+  "format": "Legacy V1",
+  "artifact": "apate-v1-restorer-offline-1.0.0-rc.1.html",
+  "sizeBytes": 295832,
+  "sha256": "b5be2a722eff23c04d7d733e28dd294a148294d1ac3d8a4fc990495bdb117754",
+  "offlineSelfContained": true,
+  "externalDependencies": 0,
+  "maxBlobFallbackBytes": 268435456,
+  "notes": [
+    "Legacy V1 is file disguise, not cryptographic encryption, and carries no built-in full-file original digest.",
+    "Single-layer reveal only; bounded Blob download (<= 256 MiB) is the sole active delivery path; direct filesystem write/delete APIs are disabled in 1.0.0-rc.1.",
+    "Zero external scripts, styles, fonts, telemetry, or network calls.",
+    "Release candidate build; check compatibility.json for exact tested environments and NOT_RUN items."
+  ]
+}

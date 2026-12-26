@@ -1,0 +1,35 @@
+Velune · 离线文件工具
+加密和打开都在你的设备上完成
+
+先试一张照片（macOS 或 Linux）
+  velune create --out trip.velune --with-recovery-key sunset.jpg
+  velune wrap --input trip.velune --cover coast.jpg --out journey.jpg
+  velune verify journey.jpg
+  velune ls trip.velune
+  velune export --dry-run --out-dir restored trip.velune
+  velune export --out-dir restored trip.velune
+
+省略 --out 时，create 和 extract-velune 会保存为 Velune.velune，不覆盖已有文件。
+已有的 .apate 文件可直接打开，原命令 extract-apate 仍可用。
+
+常用操作
+  inspect <文件>                 查看文件类型和大小，核对内容请用 verify
+  ls <文件>                      列出文件和文件夹，可用 --name-contains 筛选
+  verify <文件>                  核对加密内容，公开封面不在核对范围内
+  export --out-dir <目录> <文件>   导出到新文件夹。导出的文件没有加密
+  create [--out <新文件>] <原件...>  生成无封面的标准加密文件（Unix）
+  wrap --input <加密文件> --cover <封面> --out <新文件>
+                               支持 JPG、PNG、GIF、MP4、MOV、MKV 和限定版式的 PDF
+  --jpeg-still                 用 JPG 主画面做封面，去掉附带的视频或 HDR 增强图
+  extract-velune --in <视频> [--out <新文件>]
+                               单独保存 MP4 里的标准加密文件（Unix）
+
+密码与恢复密钥
+  在 Unix 终端里按提示输入密码，屏幕上不会显示
+  --with-recovery-key          加密时同时生成恢复密钥，只显示一次，请单独保管
+  --recovery-key-file <文件>    用对应的恢复密钥打开
+  --passphrase-file <文件>      从文件读取密码，末尾换行也会计入密码
+  Windows 版用于取回文件，请选新的本地文件夹
+
+用网盘或聊天软件传文件时，务必选择原件传输
+用 velune --help 查看全部选项，velune --version 查看版本

@@ -25,10 +25,10 @@ class ApateBrandingTest {
             }
         }
 
-        composeRule.onAllNodesWithText("Apate").assertCountEquals(1)
+        composeRule.onAllNodesWithText("Velune").assertCountEquals(1)
         composeRule.onAllNodesWithText("BUILT BY CERBERUS").assertCountEquals(1)
-        composeRule.onNodeWithText("Apate").assertIsDisplayed()
+        composeRule.onNodeWithText("Velune").assertIsDisplayed()
         composeRule.onNodeWithText("BUILT BY CERBERUS").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Apate icon").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Velune 图标").assertIsDisplayed()
     }
 }

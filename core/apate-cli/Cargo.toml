@@ -1,0 +1,36 @@
+[package]
+name = "apate-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+default-run = "apate-cli"
+description = "Velune offline file encryption, verification and recovery tools"
+
+[dependencies]
+# Strictly default features ONLY: test-deterministic-rng is NEVER enabled in apate-cli.
+apate-core = { path = "../apate-core", default-features = false }
+apate-mp4 = { path = "../apate-mp4" }
+getrandom = "0.2.17"
+same-file = "1.0.6"
+sha2 = { version = "0.10.9", default-features = false }
+walkdir = "2.5.1"
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[features]
+default = ["covers"]
+# Production seven-cover adapters (PNG/JPEG/GIF/PDF/MKV/MP4/MOV) via apate-mp4 "covers".
+covers = ["apate-mp4/covers"]
+# Lab-only synthetic commands (lf-*) and test controls; never enabled by default.
+lf-lab = ["covers"]
+# Lab-only legacy MP4 uuid write controls (create --mp4-cover / rewrap-mp4).
+mp4-lab = []
+
+[target.'cfg(windows)'.dependencies]
+apate-win-volume = { path = "../apate-win-volume" }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dev-dependencies]
+rustix = { version = "1", features = ["process"] }
